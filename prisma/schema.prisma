@@ -1,0 +1,68 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         String        @default("USER")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  sites        Site[]
+  aiConfig     UserAiConfig?
+}
+
+model UserAiConfig {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  providerName String   @default("OpenAI 兼容接口")
+  baseUrl      String   @default("https://api.openai.com/v1")
+  apiKey       String
+  model        String   @default("gpt-4o-mini")
+  updatedAt    DateTime @updatedAt
+}
+
+model Site {
+  id            String     @id @default(cuid())
+  slug          String     @unique
+  name          String
+  description   String     @default("")
+  favicon       String     @default("🚀")
+  mode          String     @default("TEMPLATE")
+  templateKey   String     @default("saas-landing")
+  themeConfig   String     @default("{}")
+  contentConfig String     @default("{}")
+  customHtml    String     @default("")
+  aiPrompt      String     @default("")
+  published     Boolean    @default(true)
+  showInExplore Boolean    @default(true)
+  views         Int        @default(0)
+  ownerId       String
+  owner         User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  leads         SiteLead[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([ownerId])
+  @@index([published, showInExplore])
+}
+
+model SiteLead {
+  id             String   @id @default(cuid())
+  siteId         String
+  site           Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  visitorName    String
+  visitorContact String
+  message        String
+  createdAt      DateTime @default(now())
+
+  @@index([siteId])
+}

@@ -1,0 +1,499 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { getSiteUrls } from "@/lib/domain";
+import { getTemplateMeta } from "@/lib/templates";
+import {
+  Check,
+  Code2,
+  Copy,
+  Cpu,
+  Edit3,
+  ExternalLink,
+  Eye,
+  Files,
+  Globe,
+  Inbox,
+  LayoutTemplate,
+  Plus,
+  Power,
+  Search,
+  Settings,
+  Trash2,
+} from "lucide-react";
+
+interface SiteCardItem {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  favicon: string;
+  mode: string;
+  templateKey: string;
+  published: boolean;
+  showInExplore: boolean;
+  views: number;
+  leadsCount: number;
+  updatedAt: string;
+}
+
+interface DashboardClientProps {
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  };
+  initialSites: SiteCardItem[];
+  currentHost: string;
+  aiSummary: {
+    providerName: string;
+    model: string;
+  } | null;
+}
+
+export function DashboardClient({
+  user,
+  initialSites,
+  currentHost,
+  aiSummary,
+}: DashboardClientProps) {
+  const [sites, setSites] = useState<SiteCardItem[]>(initialSites);
+  const [copiedKey, setCopiedKey] = useState<string>("");
+  const [busyId, setBusyId] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "LIVE" | "DRAFT">(
+    "ALL"
+  );
+
+  const totalViews = sites.reduce((acc, s) => acc + s.views, 0);
+  const totalLeads = sites.reduce((acc, s) => acc + s.leadsCount, 0);
+  const publishedCount = sites.filter((s) => s.published).length;
+
+  const filteredSites = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return sites.filter((s) => {
+      if (statusFilter === "LIVE" && !s.published) return false;
+      if (statusFilter === "DRAFT" && s.published) return false;
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.slug.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q)
+      );
+    });
+  }, [sites, searchQuery, statusFilter]);
+
+  function copyUrl(key: string, url: string) {
+    navigator.clipboard?.writeText(url);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(""), 2000);
+  }
+
+  async function togglePublish(site: SiteCardItem) {
+    setBusyId(site.id);
+    try {
+      const res = await fetch(`/api/sites/${site.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ published: !site.published }),
+      });
+      if (res.ok) {
+        setSites((prev) =>
+          prev.map((s) =>
+            s.id === site.id ? { ...s, published: !s.published } : s
+          )
+        );
+      }
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function duplicateSite(siteId: string) {
+    setBusyId(siteId);
+    try {
+      const res = await fetch(`/api/sites/${siteId}/duplicate`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (res.ok && data.site) {
+        window.location.href = `/dashboard/sites/${data.site.id}`;
+      }
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function deleteSite(site: SiteCardItem) {
+    if (
+      !window.confirm(
+        `确定要彻底删除子网站「${site.name} (${site.slug})」吗？删除后该后缀将被释放。`
+      )
+    ) {
+      return;
+    }
+    setBusyId(site.id);
+    try {
+      const res = await fetch(`/api/sites/${site.id}`, { method: "DELETE" });
+      if (res.ok) {
+        setSites((prev) => prev.filter((s) => s.id !== site.id));
+      }
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return (
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      {/* 顶部欢迎栏 */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+            你好，{user.name} 👋
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            在这里一键创建、编辑并分发你的专属二级域名与子路径网站
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/dashboard/settings"
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition ${
+              aiSummary
+                ? "bg-white border-slate-200 text-slate-700 hover:border-indigo-300"
+                : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100/80"
+            }`}
+          >
+            <Cpu className="w-4 h-4 text-violet-600" />
+            <span>
+              {aiSummary
+                ? `AI 模型：${aiSummary.model}`
+                : "尚未配置 AI 大模型（点击设置）"}
+            </span>
+            <Settings className="w-3.5 h-3.5 opacity-60" />
+          </Link>
+
+          <Link
+            href="/dashboard/new"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition"
+          >
+            <Plus className="w-4 h-4" />
+            <span>创建新子网站</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* 数据概览卡片 */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+          <div className="text-xs font-medium text-slate-500 flex items-center justify-between">
+            <span>全部子网站</span>
+            <Globe className="w-4 h-4 text-indigo-500" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
+            {sites.length}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+          <div className="text-xs font-medium text-slate-500 flex items-center justify-between">
+            <span>公开运行中</span>
+            <Power className="w-4 h-4 text-emerald-500" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-2">
+            {publishedCount}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+          <div className="text-xs font-medium text-slate-500 flex items-center justify-between">
+            <span>累计总浏览 (PV)</span>
+            <Eye className="w-4 h-4 text-sky-500" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
+            {totalViews.toLocaleString()}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+          <div className="text-xs font-medium text-slate-500 flex items-center justify-between">
+            <span>收到访客留言</span>
+            <Inbox className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
+            {totalLeads}
+          </div>
+        </div>
+      </div>
+
+      {/* 搜索与状态筛选栏 */}
+      {sites.length > 0 && (
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-6">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="搜索子网站名称或域名后缀..."
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-white border border-slate-200 text-sm outline-none focus:border-indigo-500"
+            />
+          </div>
+
+          <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200 text-xs font-semibold self-start sm:self-auto">
+            {(
+              [
+                ["ALL", `全部 (${sites.length})`],
+                ["LIVE", `已上线 (${publishedCount})`],
+                ["DRAFT", `草稿 (${sites.length - publishedCount})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setStatusFilter(key)}
+                className={`px-3.5 py-1.5 rounded-lg transition ${
+                  statusFilter === key
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 站点列表 */}
+      {sites.length === 0 ? (
+        <div className="bg-white border-2 border-dashed border-slate-200 rounded-3xl p-12 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4 text-2xl">
+            ✨
+          </div>
+          <h2 className="text-xl font-bold text-slate-900">
+            还没有任何子网站，现在来创建第一个吧！
+          </h2>
+          <p className="text-sm text-slate-500 max-w-md mx-auto mt-2">
+            支持挑选精美行业模板、绑定大模型用 AI 生成，或直接托管你自己的 HTML 页面。
+          </p>
+          <Link
+            href="/dashboard/new"
+            className="inline-flex items-center gap-2 mt-6 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition"
+          >
+            <Plus className="w-4 h-4" />
+            <span>立即创建第一个子网站</span>
+          </Link>
+        </div>
+      ) : filteredSites.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-3xl p-10 text-center text-sm text-slate-500">
+          没有找到匹配「{searchQuery}」的子网站。
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {filteredSites.map((site) => {
+            const urls = getSiteUrls(site.slug, currentHost);
+            const tpl = getTemplateMeta(site.templateKey);
+            const isBusy = busyId === site.id;
+
+            return (
+              <div
+                key={site.id}
+                className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between"
+              >
+                <div>
+                  {/* 头部信息 */}
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-2xl shrink-0">
+                        {site.favicon || "🚀"}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-bold text-lg text-slate-900 truncate">
+                            {site.name}
+                          </h3>
+                          <span
+                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                              site.published
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-amber-50 text-amber-700 border border-amber-200"
+                            }`}
+                          >
+                            {site.published ? "● 已上线" : "○ 草稿"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+                          {site.mode === "CUSTOM_HTML" ? (
+                            <span className="inline-flex items-center gap-1 text-violet-600 font-medium">
+                              <Code2 className="w-3.5 h-3.5" /> 自定义 HTML 源码
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-indigo-600 font-medium">
+                              <LayoutTemplate className="w-3.5 h-3.5" /> {tpl.name}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-xs text-slate-500 shrink-0">
+                      <span
+                        title="累计浏览量"
+                        className="inline-flex items-center gap-1"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> {site.views}
+                      </span>
+                      <span
+                        title="收到留言数"
+                        className="inline-flex items-center gap-1"
+                      >
+                        <Inbox className="w-3.5 h-3.5" /> {site.leadsCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  {site.description && (
+                    <p className="text-xs text-slate-500 line-clamp-2 mb-4">
+                      {site.description}
+                    </p>
+                  )}
+
+                  {/* 双模式访问链接区（二级子域名 + 子路径） */}
+                  <div className="space-y-2 bg-slate-50 border border-slate-200/70 rounded-2xl p-3.5 mb-5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 font-semibold shrink-0">
+                          子域名
+                        </span>
+                        <a
+                          href={urls.subdomainUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono text-slate-700 hover:text-indigo-600 truncate"
+                        >
+                          {urls.subdomainDisplay}
+                        </a>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyUrl(`sub-${site.id}`, urls.subdomainUrl)
+                          }
+                          className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 transition"
+                          title="复制二级子域名链接"
+                        >
+                          {copiedKey === `sub-${site.id}` ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <a
+                          href={urls.subdomainUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 transition"
+                          title="新窗口打开二级子域名"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs pt-1.5 border-t border-slate-200/60">
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold shrink-0">
+                          子路径
+                        </span>
+                        <a
+                          href={urls.subpathUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-mono text-slate-700 hover:text-indigo-600 truncate"
+                        >
+                          {urls.subpathDisplay}
+                        </a>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyUrl(`path-${site.id}`, urls.subpathUrl)
+                          }
+                          className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 transition"
+                          title="复制子路径链接"
+                        >
+                          {copiedKey === `path-${site.id}` ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <a
+                          href={urls.subpathUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 transition"
+                          title="新窗口打开子路径"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 底部操作栏 */}
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                  <Link
+                    href={`/dashboard/sites/${site.id}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-indigo-600 text-white text-xs font-semibold transition"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>编辑与管理站点</span>
+                  </Link>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => togglePublish(site)}
+                      className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-medium transition disabled:opacity-50"
+                    >
+                      {site.published ? "设为草稿" : "立即发布"}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => duplicateSite(site.id)}
+                      title="克隆副本"
+                      className="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition disabled:opacity-50"
+                    >
+                      <Files className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => deleteSite(site)}
+                      title="删除站点"
+                      className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600 transition disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </main>
+  );
+}
