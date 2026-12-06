@@ -9,6 +9,7 @@ import {
   ThemeConfig,
 } from "@/lib/templates";
 import { LeadForm } from "./LeadForm";
+import { CustomHtmlFrame } from "./CustomHtmlFrame";
 import { ArrowUpRight, Mail, MapPin, MessageCircle, Sparkles } from "lucide-react";
 
 export interface SubSiteRendererProps {
@@ -43,10 +44,11 @@ export function SubSiteRenderer({
   if (mode === "CUSTOM_HTML") {
     return (
       <div className="relative w-full min-h-screen bg-zinc-950">
-        <iframe
+        <CustomHtmlFrame
+          siteId={siteId}
           title={name}
-          srcDoc={customHtml || "<!DOCTYPE html><html><body><h1>Empty HTML</h1></body></html>"}
-          sandbox="allow-scripts allow-forms allow-popups"
+          html={customHtml}
+          isPreview={isPreview}
           className={`w-full border-0 block ${
             isPreview ? "min-h-[720px] h-full" : "min-h-screen h-screen"
           }`}

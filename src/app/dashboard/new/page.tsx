@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getAiSummary } from "@/lib/ai-config";
 import { normalizeSlug } from "@/lib/domain";
 import { Navbar } from "@/components/Navbar";
 import { NewSiteWizard } from "@/components/dashboard/NewSiteWizard";
@@ -39,15 +40,7 @@ export default async function NewSitePage({ searchParams }: PageProps) {
     slugPreVerified = true;
   }
 
-  const userAi = await prisma.userAiConfig.findUnique({
-    where: { userId: user.id },
-    select: { providerName: true, model: true, apiKey: true },
-  });
-
-  const aiSummary =
-    userAi && userAi.apiKey
-      ? { providerName: userAi.providerName, model: userAi.model }
-      : null;
+  const aiSummary = await getAiSummary(user.id);
 
   return (
     <div className="min-h-screen bg-slate-50">

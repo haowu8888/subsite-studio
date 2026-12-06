@@ -1,7 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, hashPassword } from "@/lib/auth";
 import { normalizeSlug, validateSlug } from "@/lib/domain";
+import { badJson, readJson } from "@/lib/http";
+import {
+  checkCustomHtml,
+  isValidTemplateKey,
+  parseConfigField,
+  SITE_LIMITS,
+} from "@/lib/site-input";
+
+function invalid(error: string) {
+  return NextResponse.json({ error }, { status: 400 });
+}
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -16,6 +27,7 @@ export async function GET(_req: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   const site = await prisma.site.findUnique({
     where: { id },
+    omit: { accessPasswordHash: true },
     include: {
       leads: {
         orderBy: { createdAt: "desc" },
@@ -44,10 +56,14 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   }
 
   try {
-    const body = await req.json();
+    const body = await readJson(req);
+    if (!body) return badJson();
     const data: Record<string, unknown> = {};
 
     if (typeof body.name === "string" && body.name.trim()) {
+      if (body.name.trim().length > SITE_LIMITS.name) {
+        return invalid(`子网站名称最多 ${SITE_LIMITS.name} 个字符`);
+      }
       data.name = body.name.trim();
     }
     if (typeof body.slug === "string") {
@@ -70,34 +86,37 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       }
     }
     if (typeof body.description === "string") {
-      data.description = body.description.trim();
+      data.description = body.description.trim().slice(0, SITE_LIMITS.description);
     }
     if (typeof body.favicon === "string" && body.favicon.trim()) {
-      data.favicon = body.favicon.trim().slice(0, 8);
+      data.favicon = body.favicon.trim().slice(0, SITE_LIMITS.favicon);
     }
     if (body.mode === "TEMPLATE" || body.mode === "CUSTOM_HTML") {
       data.mode = body.mode;
     }
-    if (typeof body.templateKey === "string") {
+    if (body.templateKey !== undefined) {
+      if (!isValidTemplateKey(body.templateKey)) {
+        return invalid("不支持的模板类型");
+      }
       data.templateKey = body.templateKey;
     }
     if (body.themeConfig !== undefined) {
-      data.themeConfig =
-        typeof body.themeConfig === "string"
-          ? body.themeConfig
-          : JSON.stringify(body.themeConfig);
+      const parsed = parseConfigField(body.themeConfig, "主题配置");
+      if ("error" in parsed) return invalid(parsed.error);
+      data.themeConfig = parsed.value;
     }
     if (body.contentConfig !== undefined) {
-      data.contentConfig =
-        typeof body.contentConfig === "string"
-          ? body.contentConfig
-          : JSON.stringify(body.contentConfig);
+      const parsed = parseConfigField(body.contentConfig, "内容配置");
+      if ("error" in parsed) return invalid(parsed.error);
+      data.contentConfig = parsed.value;
     }
     if (typeof body.customHtml === "string") {
+      const htmlError = checkCustomHtml(body.customHtml);
+      if (htmlError) return invalid(htmlError);
       data.customHtml = body.customHtml;
     }
     if (typeof body.aiPrompt === "string") {
-      data.aiPrompt = body.aiPrompt;
+      data.aiPrompt = body.aiPrompt.slice(0, SITE_LIMITS.aiPrompt);
     }
     if (typeof body.published === "boolean") {
       data.published = body.published;
@@ -105,13 +124,23 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     if (typeof body.showInExplore === "boolean") {
       data.showInExplore = body.showInExplore;
     }
+    // 访问密码：传空串表示取消密码
+    if (typeof body.accessPassword === "string") {
+      const pwd = body.accessPassword;
+      if (pwd && (pwd.length < 4 || pwd.length > 64)) {
+        return invalid("访问密码需要 4–64 个字符");
+      }
+      data.accessPasswordHash = pwd ? hashPassword(pwd) : "";
+    }
 
-    const updated = await prisma.site.update({
+    const { accessPasswordHash, ...updated } = await prisma.site.update({
       where: { id },
       data,
     });
 
-    return NextResponse.json({ site: updated });
+    return NextResponse.json({
+      site: { ...updated, hasPassword: Boolean(accessPasswordHash) },
+    });
   } catch (err) {
     console.error("Update site error:", err);
     return NextResponse.json(

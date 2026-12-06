@@ -3,11 +3,15 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { safeInternalPath } from "@/lib/domain";
 import { Layers, Sparkles } from "lucide-react";
+
+// 演示账号一键填入只在显式开启时显示（正式上线请保持关闭）
+const SHOW_DEMO_LOGIN = process.env.NEXT_PUBLIC_DEMO_LOGIN === "true";
 
 function LoginFormInner() {
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/dashboard";
+  const nextUrl = safeInternalPath(searchParams.get("next"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,6 +67,7 @@ function LoginFormInner() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 shadow-sm border border-slate-200 rounded-3xl sm:px-10">
+          {SHOW_DEMO_LOGIN && (
           <button
             type="button"
             onClick={fillDemoAccount}
@@ -71,6 +76,7 @@ function LoginFormInner() {
             <Sparkles className="w-3.5 h-3.5" />
             <span>一键填入内置演示账号（demo@subsite.studio）</span>
           </button>
+          )}
 
           <form className="space-y-5" onSubmit={handleSubmit}>
             <div>

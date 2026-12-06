@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { headers } from "next/headers";
+import { cache } from "react";
+import { notFound } from "next/navigation";
+import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 import {
   parseContentConfig,
   parseThemeConfig,
@@ -10,12 +11,19 @@ import {
   TemplateKey,
 } from "@/lib/templates";
 import { SubSiteRenderer } from "@/components/site-renderer/SubSiteRenderer";
-import { normalizeSlug } from "@/lib/domain";
-import { Sparkles, Lock, ArrowRight } from "lucide-react";
+import { SitePasswordGate } from "@/components/site-renderer/SitePasswordGate";
+import { ViewTracker } from "@/components/site-renderer/ViewTracker";
+import { getPlatformOrigin, normalizeSlug } from "@/lib/domain";
+import { isSiteUnlocked, siteAccessCookieName } from "@/lib/site-access";
+import { Lock } from "lucide-react";
+
+// generateMetadata 与页面共用同一次查询
+const findSite = cache((slug: string) =>
+  prisma.site.findUnique({ where: { slug } })
+);
 
 interface PageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ preview?: string }>;
 }
 
 export async function generateMetadata({
@@ -23,89 +31,41 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const { slug: rawSlug } = await params;
   const slug = normalizeSlug(rawSlug);
-  const site = await prisma.site.findUnique({
-    where: { slug },
-    select: { name: true, description: true, favicon: true, published: true },
-  });
+  const site = await findSite(slug);
 
   if (!site) {
     return {
       title: `${slug} — 该子网站可免费认领 | 灵站工坊`,
+      robots: { index: false },
     };
   }
 
+  const hidden = !site.published || Boolean(site.accessPasswordHash);
   return {
     title: `${site.favicon ? `${site.favicon} ` : ""}${site.name}`,
-    description: site.description || `${site.name} 官方网站`,
+    description: hidden ? undefined : site.description || `${site.name} 官方网站`,
+    robots: hidden ? { index: false, follow: false } : undefined,
   };
 }
 
-export default async function SubSitePage({ params, searchParams }: PageProps) {
+export default async function SubSitePage({ params }: PageProps) {
   const { slug: rawSlug } = await params;
-  const { preview } = await searchParams;
   const slug = normalizeSlug(rawSlug);
 
   const hdrs = await headers();
-  const rawHost = hdrs.get("host") || "localhost:3000";
-  const [hostname, port] = rawHost.split(":");
-  let baseHost = hostname;
-  if (hostname.endsWith(".localhost")) baseHost = "localhost";
-  else if (hostname.endsWith(".lvh.me")) baseHost = "lvh.me";
-  const isLocal =
-    baseHost === "localhost" ||
-    baseHost === "127.0.0.1" ||
-    baseHost === "lvh.me";
-  const platformHomeUrl = `${isLocal ? "http" : "https"}://${baseHost}${
-    port ? `:${port}` : ""
-  }`;
+  const platformHomeUrl = getPlatformOrigin(hdrs.get("host") || "localhost:3000");
 
-  const site = await prisma.site.findUnique({
-    where: { slug },
-  });
+  const site = await findSite(slug);
 
-  // 未被注册的子站点后缀 -> 引导一键认领创建！
+  // 未被注册的子站点后缀 -> 404 + 认领引导页（见 not-found.tsx）
   if (!site) {
-    return (
-      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
-        <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 sm:p-10 text-center shadow-2xl">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center mx-auto mb-5">
-            <Sparkles className="w-7 h-7" />
-          </div>
-          <span className="inline-block text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-3">
-            🎉 黄金后缀尚未被占用
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            「{slug}」还没有主人
-          </h1>
-          <p className="text-slate-400 text-sm sm:text-base mt-3 leading-relaxed">
-            你可以立即在灵站工坊免费认领该专属地址，支持模板配置、AI 一键生成或自定义 HTML 建站。
-          </p>
-          <div className="mt-7 flex flex-col sm:flex-row gap-3 justify-center">
-            <a
-              href={`${platformHomeUrl}/dashboard/new?slug=${encodeURIComponent(
-                slug
-              )}`}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-sm transition"
-            >
-              <span>立即认领 {slug}</span>
-              <ArrowRight className="w-4 h-4" />
-            </a>
-            <Link
-              href={platformHomeUrl}
-              className="inline-flex items-center justify-center px-5 py-3 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 text-sm font-medium transition"
-            >
-              返回平台首页
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
+    notFound();
   }
 
-  const session = await getSession();
+  // 角色以数据库为准，不信任会话令牌里可能过期的 role
+  const viewer = await getCurrentUser();
   const isOwner =
-    Boolean(session) &&
-    (session?.userId === site.ownerId || session?.role === "ADMIN");
+    Boolean(viewer) && (viewer?.id === site.ownerId || viewer?.role === "ADMIN");
 
   if (!site.published && !isOwner) {
     return (
@@ -129,14 +89,23 @@ export default async function SubSitePage({ params, searchParams }: PageProps) {
     );
   }
 
-  // 非预览模式下累加访问量
-  if (preview !== "1") {
-    prisma.site
-      .update({
-        where: { id: site.id },
-        data: { views: { increment: 1 } },
-      })
-      .catch(() => {});
+  if (site.accessPasswordHash && !isOwner) {
+    const cookieStore = await cookies();
+    const unlocked = isSiteUnlocked(
+      site.id,
+      site.accessPasswordHash,
+      cookieStore.get(siteAccessCookieName(site.id))?.value
+    );
+    if (!unlocked) {
+      return (
+        <SitePasswordGate
+          siteId={site.id}
+          name={site.name}
+          favicon={site.favicon}
+          platformHomeUrl={platformHomeUrl}
+        />
+      );
+    }
   }
 
   const theme = parseThemeConfig(site.themeConfig, site.templateKey);
@@ -155,6 +124,7 @@ export default async function SubSitePage({ params, searchParams }: PageProps) {
           </a>
         </div>
       )}
+      {site.published && !isOwner && <ViewTracker siteId={site.id} />}
       <SubSiteRenderer
         siteId={site.id}
         name={site.name}

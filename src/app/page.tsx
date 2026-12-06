@@ -2,7 +2,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getSiteUrls } from "@/lib/domain";
+import { getSiteUrls, resolvePlatformHost } from "@/lib/domain";
 import { getTemplateMeta } from "@/lib/templates";
 import { Navbar } from "@/components/Navbar";
 import { QuickClaimBar } from "@/components/home/QuickClaimBar";
@@ -21,13 +21,13 @@ export default async function HomePage() {
   const user = await getCurrentUser();
   const hdrs = await headers();
   const currentHost = hdrs.get("host") || "localhost:3000";
-  const [hostname, port] = currentHost.split(":");
+  const { baseHost, port } = resolvePlatformHost(currentHost);
   const baseDomain = `${
-    hostname === "127.0.0.1" ? "localhost" : hostname
+    baseHost === "127.0.0.1" || baseHost === "host.docker.internal" ? "localhost" : baseHost
   }${port ? `:${port}` : ""}`;
 
   const showcaseSites = await prisma.site.findMany({
-    where: { published: true, showInExplore: true },
+    where: { published: true, showInExplore: true, accessPasswordHash: "" },
     orderBy: [{ views: "desc" }, { updatedAt: "desc" }],
     take: 6,
     include: {
@@ -72,10 +72,11 @@ export default async function HomePage() {
           <QuickClaimBar baseDomain={baseDomain} />
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-6 text-xs sm:text-sm text-slate-500">
+            {/* 分隔点只在宽屏显示，避免手机换行后落单 */}
             <span>🔥 已上线精选子站 <strong className="text-slate-900">{totalSites}</strong> 个</span>
-            <span>·</span>
+            <span className="hidden sm:inline">·</span>
             <span>👥 入驻创作者 <strong className="text-slate-900">{totalUsers}</strong> 位</span>
-            <span>·</span>
+            <span className="hidden sm:inline">·</span>
             <span>⚡ 实时分屏预览 · 零代码门槛</span>
           </div>
         </div>

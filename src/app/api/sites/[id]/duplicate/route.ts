@@ -18,12 +18,25 @@ export async function POST(_req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "源站点不存在或无权限复制" }, { status: 404 });
   }
 
-  const suffix = Math.random().toString(36).slice(2, 6);
-  const newSlug = `${source.slug.slice(0, 28)}-${suffix}`;
+  // 随机后缀可能撞上已有标识，最多重试几次
+  const base = source.slug.slice(0, 28).replace(/-+$/, "");
+  let newSlug = "";
+  for (let i = 0; i < 6 && !newSlug; i++) {
+    const candidate = `${base}-${Math.random().toString(36).slice(2, 6)}`;
+    const taken = await prisma.site.findUnique({
+      where: { slug: candidate },
+      select: { id: true },
+    });
+    if (!taken) newSlug = candidate;
+  }
+  if (!newSlug) {
+    return NextResponse.json({ error: "生成副本标识失败，请重试" }, { status: 500 });
+  }
 
   const cloned = await prisma.site.create({
+    omit: { accessPasswordHash: true },
     data: {
-      name: `${source.name} (副本)`,
+      name: `${source.name} (副本)`.slice(0, 60),
       slug: newSlug,
       description: source.description,
       favicon: source.favicon,
@@ -33,6 +46,7 @@ export async function POST(_req: NextRequest, context: RouteContext) {
       contentConfig: source.contentConfig,
       customHtml: source.customHtml,
       aiPrompt: source.aiPrompt,
+      accessPasswordHash: source.accessPasswordHash,
       published: false,
       showInExplore: source.showInExplore,
       ownerId: user.id,

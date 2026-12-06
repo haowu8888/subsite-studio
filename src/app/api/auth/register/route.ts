@@ -3,31 +3,43 @@ import { prisma } from "@/lib/prisma";
 import {
   hashPassword,
   SESSION_COOKIE_NAME,
+  sessionCookieOptions,
   signSessionToken,
 } from "@/lib/auth";
+import {
+  badJson,
+  getClientIp,
+  rateLimit,
+  readJson,
+  tooManyRequests,
+} from "@/lib/http";
 
 export async function POST(req: NextRequest) {
+  const wait = rateLimit(`register:${getClientIp(req)}`, 5, 60 * 60 * 1000);
+  if (wait) return tooManyRequests(wait, "注册过于频繁，请稍后再试");
+
   try {
-    const body = await req.json();
+    const body = await readJson(req);
+    if (!body) return badJson();
     const name = String(body.name || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
 
-    if (!name || name.length < 2) {
+    if (!name || name.length < 2 || name.length > 30) {
       return NextResponse.json(
-        { error: "昵称至少需要 2 个字符" },
+        { error: "昵称需要 2–30 个字符" },
         { status: 400 }
       );
     }
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email || email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return NextResponse.json(
         { error: "请输入有效的邮箱地址" },
         { status: 400 }
       );
     }
-    if (!password || password.length < 6) {
+    if (!password || password.length < 6 || password.length > 128) {
       return NextResponse.json(
-        { error: "密码长度至少需要 6 位" },
+        { error: "密码长度需要 6–128 位" },
         { status: 400 }
       );
     }
@@ -68,12 +80,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 14,
-    });
+    res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(req));
 
     return res;
   } catch (err) {

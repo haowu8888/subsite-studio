@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { maskApiKey } from "@/lib/ai-generator";
+import { safeInternalPath } from "@/lib/domain";
+import { decryptSecret } from "@/lib/secret-box";
 import { Navbar } from "@/components/Navbar";
 import { AiSettingsClient } from "@/components/dashboard/AiSettingsClient";
 
@@ -20,13 +22,14 @@ export default async function AiSettingsPage({ searchParams }: PageProps) {
     where: { userId: user.id },
   });
 
+  const apiKey = cfg ? decryptSecret(cfg.apiKey) : "";
   const initialConfig =
-    cfg && cfg.apiKey
+    cfg && apiKey
       ? {
           providerName: cfg.providerName,
           baseUrl: cfg.baseUrl,
           model: cfg.model,
-          maskedKey: maskApiKey(cfg.apiKey),
+          maskedKey: maskApiKey(apiKey),
           updatedAt: cfg.updatedAt.toISOString(),
         }
       : null;
@@ -36,7 +39,7 @@ export default async function AiSettingsPage({ searchParams }: PageProps) {
       <Navbar user={user} />
       <AiSettingsClient
         initialConfig={initialConfig}
-        returnTo={sp.returnTo || ""}
+        returnTo={safeInternalPath(sp.returnTo, "")}
       />
     </div>
   );

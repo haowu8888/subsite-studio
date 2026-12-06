@@ -31,25 +31,28 @@ model UserAiConfig {
 }
 
 model Site {
-  id            String     @id @default(cuid())
-  slug          String     @unique
-  name          String
-  description   String     @default("")
-  favicon       String     @default("🚀")
-  mode          String     @default("TEMPLATE")
-  templateKey   String     @default("saas-landing")
-  themeConfig   String     @default("{}")
-  contentConfig String     @default("{}")
-  customHtml    String     @default("")
-  aiPrompt      String     @default("")
-  published     Boolean    @default(true)
-  showInExplore Boolean    @default(true)
-  views         Int        @default(0)
-  ownerId       String
-  owner         User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  leads         SiteLead[]
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  id                 String          @id @default(cuid())
+  slug               String          @unique
+  name               String
+  description        String          @default("")
+  favicon            String          @default("🚀")
+  mode               String          @default("TEMPLATE")
+  templateKey        String          @default("saas-landing")
+  themeConfig        String          @default("{}")
+  contentConfig      String          @default("{}")
+  customHtml         String          @default("")
+  aiPrompt           String          @default("")
+  published          Boolean         @default(true)
+  showInExplore      Boolean         @default(true)
+  views              Int             @default(0)
+  // 访问密码（scrypt 哈希），为空表示公开访问
+  accessPasswordHash String          @default("")
+  ownerId            String
+  owner              User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  leads              SiteLead[]
+  dailyStats         SiteDailyStat[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
   @@index([ownerId])
   @@index([published, showInExplore])
@@ -62,7 +65,20 @@ model SiteLead {
   visitorName    String
   visitorContact String
   message        String
+  read           Boolean  @default(false)
   createdAt      DateTime @default(now())
 
   @@index([siteId])
+}
+
+// 子站按天访问量（day 为 YYYY-MM-DD，Asia/Shanghai）
+model SiteDailyStat {
+  id     String @id @default(cuid())
+  siteId String
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  day    String
+  views  Int    @default(0)
+  leads  Int    @default(0)
+
+  @@unique([siteId, day])
 }

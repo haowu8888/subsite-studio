@@ -193,9 +193,9 @@ export function getSiteUrls(slug: string, currentHost?: string) {
   const { baseHost, port, protocol } = resolvePlatformHost(rawHost);
   const portSuffix = port ? `:${port}` : "";
 
-  // 用 IP 或容器主机名访问时，子域名展示为 {slug}.localhost:{port}
+  // 用 IP 或容器主机名访问时无法使用子域名，展示为 {slug}.localhost:{port}
   const subdomainBase =
-    baseHost === "127.0.0.1" || baseHost === "host.docker.internal"
+    /^\d{1,3}(\.\d{1,3}){3}$/.test(baseHost) || baseHost === "host.docker.internal"
       ? "localhost"
       : baseHost;
 

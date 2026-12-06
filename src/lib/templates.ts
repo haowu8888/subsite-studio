@@ -621,8 +621,11 @@ export const CUSTOM_HTML_STARTERS: CustomHtmlStarter[] = [
       <div class="time-box"><div class="time-val" id="m">38</div><div class="time-lbl">分钟</div></div>
       <div class="time-box"><div class="time-val" id="s">59</div><div class="time-lbl">秒</div></div>
     </div>
-    <form class="form" onsubmit="event.preventDefault(); document.getElementById('tip').textContent = '🎉 预约成功！邀请码将在上线第一时间发送至您的邮箱。'; this.reset();">
-      <input type="email" required placeholder="输入你的常用邮箱..." />
+    <!-- data-subsite-lead：提交内容会自动进入站点后台的「留言」收件箱 -->
+    <form class="form" data-subsite-lead="#tip">
+      <input type="hidden" name="name" value="预约访客" />
+      <input type="hidden" name="message" value="预约内测邀请码" />
+      <input name="contact" type="email" required placeholder="输入你的常用邮箱..." />
       <button type="submit">抢先预约</button>
     </form>
     <div id="tip"></div>

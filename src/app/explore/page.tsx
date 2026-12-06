@@ -23,6 +23,7 @@ export default async function ExplorePage({ searchParams }: PageProps) {
   const sites = await prisma.site.findMany({
     where: {
       published: true,
+      accessPasswordHash: "",
       showInExplore: true,
       ...(modeFilter === "TEMPLATE" || modeFilter === "CUSTOM_HTML"
         ? { mode: modeFilter }

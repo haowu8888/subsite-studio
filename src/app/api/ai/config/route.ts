@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { maskApiKey } from "@/lib/ai-generator";
+import { badJson, readJson } from "@/lib/http";
+import { decryptSecret, encryptSecret } from "@/lib/secret-box";
+import { checkPublicHttpUrl } from "@/lib/url-guard";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -13,7 +16,8 @@ export async function GET() {
     where: { userId: user.id },
   });
 
-  if (!cfg || !cfg.apiKey) {
+  const apiKey = cfg ? decryptSecret(cfg.apiKey) : "";
+  if (!cfg || !apiKey) {
     return NextResponse.json({ configured: false, config: null });
   }
 
@@ -23,7 +27,7 @@ export async function GET() {
       providerName: cfg.providerName,
       baseUrl: cfg.baseUrl,
       model: cfg.model,
-      maskedKey: maskApiKey(cfg.apiKey),
+      maskedKey: maskApiKey(apiKey),
       updatedAt: cfg.updatedAt.toISOString(),
     },
   });
@@ -36,14 +40,15 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const body = await readJson(req);
+    if (!body) return badJson();
     const providerName =
-      String(body.providerName || "OpenAI 兼容接口").trim() ||
+      String(body.providerName || "OpenAI 兼容接口").trim().slice(0, 40) ||
       "OpenAI 兼容接口";
     const baseUrl = String(body.baseUrl || "")
       .trim()
       .replace(/\/+$/, "");
-    const model = String(body.model || "").trim();
+    const model = String(body.model || "").trim().slice(0, 100);
     const rawApiKey = String(body.apiKey || "").trim();
 
     if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) {
@@ -51,6 +56,10 @@ export async function PUT(req: NextRequest) {
         { error: "请填写有效的 API Base URL（以 http:// 或 https:// 开头）" },
         { status: 400 }
       );
+    }
+    const urlError = await checkPublicHttpUrl(baseUrl);
+    if (urlError) {
+      return NextResponse.json({ error: urlError }, { status: 400 });
     }
     if (!model) {
       return NextResponse.json(
@@ -63,7 +72,7 @@ export async function PUT(req: NextRequest) {
       where: { userId: user.id },
     });
 
-    const finalApiKey = rawApiKey || existing?.apiKey || "";
+    const finalApiKey = rawApiKey || (existing ? decryptSecret(existing.apiKey) : "");
     if (!finalApiKey) {
       return NextResponse.json(
         { error: "首次配置必须填写 API Key" },
@@ -77,14 +86,14 @@ export async function PUT(req: NextRequest) {
         providerName,
         baseUrl,
         model,
-        apiKey: finalApiKey,
+        apiKey: encryptSecret(finalApiKey),
       },
       create: {
         userId: user.id,
         providerName,
         baseUrl,
         model,
-        apiKey: finalApiKey,
+        apiKey: encryptSecret(finalApiKey),
       },
     });
 
@@ -94,7 +103,7 @@ export async function PUT(req: NextRequest) {
         providerName: saved.providerName,
         baseUrl: saved.baseUrl,
         model: saved.model,
-        maskedKey: maskApiKey(saved.apiKey),
+        maskedKey: maskApiKey(finalApiKey),
         updatedAt: saved.updatedAt.toISOString(),
       },
     });

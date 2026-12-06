@@ -3,11 +3,12 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { safeInternalPath } from "@/lib/domain";
 import { Layers } from "lucide-react";
 
 function RegisterFormInner() {
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get("next") || "/dashboard";
+  const nextUrl = safeInternalPath(searchParams.get("next"));
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

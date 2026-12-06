@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getAiSummary } from "@/lib/ai-config";
 import { Navbar } from "@/components/Navbar";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 
@@ -14,7 +15,7 @@ export default async function DashboardPage() {
   const hdrs = await headers();
   const currentHost = hdrs.get("host") || "localhost:3001";
 
-  const [sites, userAi] = await Promise.all([
+  const [sites, unreadGroups, aiSummary] = await Promise.all([
     prisma.site.findMany({
       where: { ownerId: user.id },
       orderBy: { updatedAt: "desc" },
@@ -24,11 +25,14 @@ export default async function DashboardPage() {
         },
       },
     }),
-    prisma.userAiConfig.findUnique({
-      where: { userId: user.id },
-      select: { providerName: true, model: true, apiKey: true },
+    prisma.siteLead.groupBy({
+      by: ["siteId"],
+      where: { read: false, site: { ownerId: user.id } },
+      _count: { _all: true },
     }),
+    getAiSummary(user.id),
   ]);
+  const unreadBySite = new Map(unreadGroups.map((g) => [g.siteId, g._count._all]));
 
   const serializedSites = sites.map((s) => ({
     id: s.id,
@@ -42,13 +46,9 @@ export default async function DashboardPage() {
     showInExplore: s.showInExplore,
     views: s.views,
     leadsCount: s._count.leads,
+    unreadLeads: unreadBySite.get(s.id) ?? 0,
     updatedAt: s.updatedAt.toISOString(),
   }));
-
-  const aiSummary =
-    userAi && userAi.apiKey
-      ? { providerName: userAi.providerName, model: userAi.model }
-      : null;
 
   return (
     <div className="min-h-screen bg-slate-50">

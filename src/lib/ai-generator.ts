@@ -93,7 +93,8 @@ export async function generateSiteByAi(
 1. 只输出纯 HTML 源码（以 <!DOCTYPE html> 开头，以 </html> 结尾），严禁输出任何解释说明文字或 Markdown 代码块反引号。
 2. 所有 CSS 写在 <style> 标签内，交互逻辑写在 <script> 标签内，零外部破损图片依赖（使用精美的渐变色块、SVG 矢量图形或 Emoji 图标）。
 3. 必须包含完整的导航栏、极具视觉冲击力的首屏 Hero、至少 3-4 个核心内容模块（特性/产品/价格/案例/FAQ 等）、互动表单或预约弹窗、以及精致页脚，完美适配手机与桌面端。
-${input.siteName ? `4. 网站品牌名称请使用：「${input.siteName}」。` : ""}`;
+4. 页面运行在无同源权限的沙盒 iframe 中，不能请求任何接口。联系 / 预约表单必须写成 <form data-subsite-lead>，包含 name="name"（称呼）、name="contact"（联系方式）、name="message"（留言，可选）三个字段和一个 type="submit" 按钮，不要为它写 submit 事件处理——平台会自动接管提交并把留言送进站长后台，成功或失败的提示也会自动显示在表单内。
+${input.siteName ? `5. 网站品牌名称请使用：「${input.siteName}」。` : ""}`;
 
     const resp = await fetch(endpoint, {
       method: "POST",
@@ -102,6 +103,7 @@ ${input.siteName ? `4. 网站品牌名称请使用：「${input.siteName}」。`
         Authorization: `Bearer ${apiKey}`,
       },
       signal: AbortSignal.timeout(60000),
+      redirect: "error",
       body: JSON.stringify({
         model,
         temperature: 0.7,
@@ -211,6 +213,7 @@ JSON 结构定义：
       Authorization: `Bearer ${apiKey}`,
     },
     signal: AbortSignal.timeout(60000),
+      redirect: "error",
     body: JSON.stringify({
       model,
       temperature: 0.7,

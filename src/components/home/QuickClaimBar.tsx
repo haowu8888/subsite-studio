@@ -57,7 +57,7 @@ export function QuickClaimBar({ baseDomain }: { baseDomain: string }) {
           <code className="font-mono text-slate-700">{baseDomain}/s/后缀</code>{" "}
           访问
         </span>
-        <span>·</span>
+        <span className="hidden sm:inline">·</span>
         <a
           href="/dashboard/new?mode=ai"
           className="inline-flex items-center gap-1 font-semibold text-violet-600 hover:underline"

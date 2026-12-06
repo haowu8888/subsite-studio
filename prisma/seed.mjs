@@ -12,12 +12,13 @@ function hashPassword(password) {
 async function main() {
   const demoUser = await prisma.user.upsert({
     where: { email: "demo@subsite.studio" },
-    update: {},
+    // 演示账号只能是普通用户，避免公开的演示密码拿到管理员权限
+    update: { role: "USER" },
     create: {
       name: "官方创作者演示",
       email: "demo@subsite.studio",
       passwordHash: hashPassword("demo123456"),
-      role: "ADMIN",
+      role: "USER",
     },
   });
 
@@ -385,8 +386,10 @@ async function main() {
       <div class="time-box"><div class="time-val" id="m">42</div><div class="time-lbl">分钟</div></div>
       <div class="time-box"><div class="time-val" id="s">19</div><div class="time-lbl">秒</div></div>
     </div>
-    <form class="form" onsubmit="event.preventDefault(); document.getElementById('tip').textContent = '🎉 预约成功！先行者邀请码已锁定。'; this.reset();">
-      <input type="email" required placeholder="输入邮箱地址..." />
+    <form class="form" data-subsite-lead="#tip">
+      <input type="hidden" name="name" value="发布会预约" />
+      <input type="hidden" name="message" value="预约 NEBULA OS 发布会席位" />
+      <input name="contact" type="email" required placeholder="输入邮箱地址..." />
       <button type="submit">锁定席位</button>
     </form>
     <div id="tip"></div>

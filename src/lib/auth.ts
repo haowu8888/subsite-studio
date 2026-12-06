@@ -1,16 +1,22 @@
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import type { NextRequest } from "next/server";
 import { prisma } from "./prisma";
+import { getRootHostname } from "./domain";
+import { isHttpsRequest } from "./http";
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE,
+  verifySessionToken,
+  type SessionPayload,
+} from "./session";
 
-export const SESSION_COOKIE_NAME = "subsite_session";
-
-function getJwtSecret(): Uint8Array {
-  const secret =
-    process.env.JWT_SECRET ||
-    "subsite-studio-super-secret-jwt-key-change-in-production-2026";
-  return new TextEncoder().encode(secret);
-}
+export {
+  SESSION_COOKIE_NAME,
+  signSessionToken,
+  verifySessionToken,
+} from "./session";
+export type { SessionPayload } from "./session";
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -28,38 +34,22 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return timingSafeEqual(keyBuffer, derivedBuffer);
 }
 
-export interface SessionPayload {
-  userId: string;
-  email: string;
-  name: string;
-  role: string;
-}
-
-export async function signSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT({ ...payload })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime("14d")
-    .sign(getJwtSecret());
-}
-
-export async function verifySessionToken(
-  token: string
-): Promise<SessionPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
-    if (!payload.userId || typeof payload.userId !== "string") {
-      return null;
-    }
-    return {
-      userId: payload.userId,
-      email: String(payload.email || ""),
-      name: String(payload.name || ""),
-      role: String(payload.role || "USER"),
-    };
-  } catch {
-    return null;
-  }
+/**
+ * 会话 Cookie 参数：HTTPS 下加 Secure；线上配置了根域名时共享给所有二级子域名，
+ * 这样站主在子域名上也能看到草稿预览。
+ */
+export function sessionCookieOptions(req: NextRequest, maxAge = SESSION_MAX_AGE) {
+  const root = getRootHostname();
+  const host = (req.headers.get("host") || "").split(":")[0].toLowerCase();
+  const shareDomain = root && (host === root || host.endsWith(`.${root}`));
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: isHttpsRequest(req),
+    path: "/",
+    maxAge,
+    ...(shareDomain ? { domain: root } : {}),
+  };
 }
 
 export async function getSession(): Promise<SessionPayload | null> {

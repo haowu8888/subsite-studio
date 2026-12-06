@@ -25,6 +25,8 @@ export function LeadForm({
   const [visitorName, setVisitorName] = useState("");
   const [visitorContact, setVisitorContact] = useState("");
   const [message, setMessage] = useState("");
+  // 蜜罐字段：对访客隐藏，机器人自动填表时会填上
+  const [website, setWebsite] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<{
     type: "ok" | "err";
@@ -58,9 +60,10 @@ export function LeadForm({
           visitorName,
           visitorContact,
           message,
+          website,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setStatus({ type: "err", text: data.error || "提交失败" });
       } else {
@@ -85,6 +88,16 @@ export function LeadForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3.5 text-left">
+      <input
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        value={website}
+        onChange={(e) => setWebsite(e.target.value)}
+        className="absolute -left-[9999px] w-px h-px opacity-0"
+      />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
           <label className="block text-xs font-medium mb-1.5 opacity-75">
@@ -92,6 +105,7 @@ export function LeadForm({
           </label>
           <input
             required
+            maxLength={60}
             value={visitorName}
             onChange={(e) => setVisitorName(e.target.value)}
             placeholder="如：林先生 / 王女士"
@@ -104,6 +118,7 @@ export function LeadForm({
           </label>
           <input
             required
+            maxLength={100}
             value={visitorContact}
             onChange={(e) => setVisitorContact(e.target.value)}
             placeholder="方便回复您的联系渠道"
@@ -117,6 +132,7 @@ export function LeadForm({
         </label>
         <textarea
           rows={3}
+          maxLength={1000}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="简单描述您的需求、期望时间或合作意向..."

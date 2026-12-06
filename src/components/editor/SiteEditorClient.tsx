@@ -16,6 +16,8 @@ import {
 import { getSiteUrls, normalizeSlug } from "@/lib/domain";
 import { SubSiteRenderer } from "@/components/site-renderer/SubSiteRenderer";
 import { AiGeneratingOverlay } from "@/components/AiGeneratingOverlay";
+import { SiteInsightsPanel, type LeadEntry } from "./SiteInsightsPanel";
+import { AccessPasswordCard } from "./AccessPasswordCard";
 import {
   ArrowLeft,
   ArrowRight,
@@ -42,14 +44,6 @@ import {
   X,
 } from "lucide-react";
 
-interface LeadEntry {
-  id: string;
-  visitorName: string;
-  visitorContact: string;
-  message: string;
-  createdAt: string;
-}
-
 interface InitialSiteData {
   id: string;
   name: string;
@@ -65,6 +59,7 @@ interface InitialSiteData {
   published: boolean;
   showInExplore: boolean;
   views: number;
+  hasPassword: boolean;
   leads: LeadEntry[];
 }
 
@@ -306,17 +301,6 @@ export function SiteEditorClient({
       }
     };
     reader.readAsText(file);
-  }
-
-  async function handleDeleteLead(leadId: string) {
-    const res = await fetch(
-      `/api/sites/${initialSite.id}/leads/${leadId}`,
-      { method: "DELETE" }
-    );
-    if (res.ok) {
-      setLeads((prev) => prev.filter((l) => l.id !== leadId));
-      notify("ok", "已删除该条访客留言");
-    }
   }
 
   function copyLink(key: string, text: string) {
@@ -574,7 +558,12 @@ export function SiteEditorClient({
               }`}
             >
               <Inbox className="w-3.5 h-3.5" />
-              <span>留言 ({leads.length})</span>
+              <span>数据与留言</span>
+              {leads.some((l) => !l.read) && (
+                <span className="min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-4 text-center">
+                  {leads.filter((l) => !l.read).length}
+                </span>
+              )}
             </button>
           </div>
 
@@ -615,6 +604,11 @@ export function SiteEditorClient({
                 <div className="p-3.5 rounded-2xl bg-violet-50 border border-violet-200/80 text-xs text-violet-900 leading-relaxed">
                   💡 <strong>安全沙盒独立网页模式：</strong>
                   下方代码将在隔离的沙盒环境中全屏渲染，支持内联 CSS 与交互 JavaScript。
+                  想收集访客留言：给表单加上{" "}
+                  <code className="font-mono bg-white/70 px-1 rounded">data-subsite-lead</code>
+                  ，字段命名为 <code className="font-mono">name</code> /{" "}
+                  <code className="font-mono">contact</code> /{" "}
+                  <code className="font-mono">message</code>，提交内容会自动进入「数据与留言」。
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1462,68 +1456,23 @@ export function SiteEditorClient({
                     />
                   </div>
                 </div>
+
+                <AccessPasswordCard
+                  siteId={initialSite.id}
+                  initialHasPassword={initialSite.hasPassword}
+                  notify={notify}
+                />
               </div>
             )}
 
-            {/* TAB 4: 访客表单收件箱 */}
+            {/* TAB 4: 访问数据与访客留言 */}
             {activeTab === "LEADS" && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-900">
-                    收到的访客咨询与预约 ({leads.length})
-                  </h3>
-                  <span className="text-xs text-slate-400">
-                    累计浏览：{initialSite.views} PV
-                  </span>
-                </div>
-
-                {leads.length === 0 ? (
-                  <div className="p-8 rounded-2xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
-                    暂无访客留言。把你的子网站链接发给别人，访客在页面底部提交表单后会立即出现在这里！
-                  </div>
-                ) : (
-                  leads.map((lead) => (
-                    <div
-                      key={lead.id}
-                      className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-slate-900">
-                          {lead.visitorName}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-slate-400">
-                            {new Date(lead.createdAt).toLocaleString("zh-CN")}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLead(lead.id)}
-                            title="删除该条留言"
-                            className="text-slate-400 hover:text-rose-600"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs font-mono text-indigo-600">
-                        <span>联系方式：{lead.visitorContact}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyLink(`lead-${lead.id}`, lead.visitorContact)
-                          }
-                          className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-sans"
-                        >
-                          {copiedKey === `lead-${lead.id}` ? "已复制" : "复制"}
-                        </button>
-                      </div>
-                      <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                        {lead.message}
-                      </p>
-                    </div>
-                  ))
-                )}
-              </div>
+              <SiteInsightsPanel
+                siteId={initialSite.id}
+                leads={leads}
+                setLeads={setLeads}
+                notify={notify}
+              />
             )}
           </div>
         </aside>

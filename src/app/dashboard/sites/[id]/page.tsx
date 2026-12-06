@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getAiSummary } from "@/lib/ai-config";
 import { SiteEditorClient } from "@/components/editor/SiteEditorClient";
 import {
   parseContentConfig,
@@ -21,7 +22,7 @@ export default async function SiteEditorPage({ params }: PageProps) {
   }
 
   const { id } = await params;
-  const [site, userAi] = await Promise.all([
+  const [site, aiSummary] = await Promise.all([
     prisma.site.findUnique({
       where: { id },
       include: {
@@ -31,10 +32,7 @@ export default async function SiteEditorPage({ params }: PageProps) {
         },
       },
     }),
-    prisma.userAiConfig.findUnique({
-      where: { userId: user.id },
-      select: { providerName: true, model: true, apiKey: true },
-    }),
+    getAiSummary(user.id),
   ]);
 
   if (!site || (site.ownerId !== user.id && user.role !== "ADMIN")) {
@@ -59,19 +57,16 @@ export default async function SiteEditorPage({ params }: PageProps) {
     published: site.published,
     showInExplore: site.showInExplore,
     views: site.views,
+    hasPassword: Boolean(site.accessPasswordHash),
     leads: site.leads.map((l) => ({
       id: l.id,
       visitorName: l.visitorName,
       visitorContact: l.visitorContact,
       message: l.message,
+      read: l.read,
       createdAt: l.createdAt.toISOString(),
     })),
   };
-
-  const aiSummary =
-    userAi && userAi.apiKey
-      ? { providerName: userAi.providerName, model: userAi.model }
-      : null;
 
   return (
     <SiteEditorClient

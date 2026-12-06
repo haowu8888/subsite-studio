@@ -35,6 +35,7 @@ interface SiteCardItem {
   showInExplore: boolean;
   views: number;
   leadsCount: number;
+  unreadLeads: number;
   updatedAt: string;
 }
 
@@ -69,6 +70,7 @@ export function DashboardClient({
 
   const totalViews = sites.reduce((acc, s) => acc + s.views, 0);
   const totalLeads = sites.reduce((acc, s) => acc + s.leadsCount, 0);
+  const totalUnread = sites.reduce((acc, s) => acc + s.unreadLeads, 0);
   const publishedCount = sites.filter((s) => s.published).length;
 
   const filteredSites = useMemo(() => {
@@ -223,8 +225,13 @@ export function DashboardClient({
             <span>收到访客留言</span>
             <Inbox className="w-4 h-4 text-amber-500" />
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2 flex items-baseline gap-2">
             {totalLeads}
+            {totalUnread > 0 && (
+              <span className="text-xs font-semibold text-rose-600">
+                {totalUnread} 条未读
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -352,6 +359,11 @@ export function DashboardClient({
                         className="inline-flex items-center gap-1"
                       >
                         <Inbox className="w-3.5 h-3.5" /> {site.leadsCount}
+                        {site.unreadLeads > 0 && (
+                          <span className="ml-0.5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-semibold leading-4">
+                            {site.unreadLeads} 新
+                          </span>
+                        )}
                       </span>
                     </div>
                   </div>

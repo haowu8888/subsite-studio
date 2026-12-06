@@ -19,9 +19,15 @@ export function badJson() {
 }
 
 export function getClientIp(req: NextRequest): string {
+  // 优先使用反向代理写入的 X-Real-IP；X-Forwarded-For 取最后一跳（由最近的代理追加，客户端无法伪造）
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip")?.trim() || "unknown";
+  if (forwarded) {
+    const parts = forwarded.split(",").map((p) => p.trim()).filter(Boolean);
+    if (parts.length) return parts[parts.length - 1];
+  }
+  return "unknown";
 }
 
 export function isHttpsRequest(req: NextRequest): boolean {
