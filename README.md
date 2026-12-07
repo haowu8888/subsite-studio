@@ -37,7 +37,6 @@ pnpm dev
 
 启动后打开浏览器访问：
 - **平台主站首页**：`http://localhost:3000`
-- **内置演示账号**：`demo@subsite.studio` / 密码：`demo123456`（`.env` 设置 `NEXT_PUBLIC_DEMO_LOGIN="true"` 时登录页显示一键填入；演示账号是普通用户，不是管理员）
 - **预置子网站体验**：
   - 南风咖啡馆（小店橱窗模板）：`http://nanfeng.localhost:3000` 或 `http://localhost:3000/s/nanfeng`
   - 苏牧言名片（Link-in-Bio 模板）：`http://muyan.localhost:3000` 或 `http://localhost:3000/s/muyan`
@@ -56,7 +55,6 @@ pnpm dev
    NEXT_PUBLIC_ROOT_DOMAIN="你的域名.com"
    JWT_SECRET="随机强密钥"            # 生产环境未设置或仍为默认值时拒绝登录
    DATA_ENCRYPTION_KEY="另一个随机密钥" # 加密用户 API Key，设置后不要再改
-   NEXT_PUBLIC_DEMO_LOGIN="false"
    ```
    生成随机密钥：`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`。
    `NEXT_PUBLIC_*` 变量在构建时写入前端，修改后需要重新 `pnpm build`。
@@ -65,8 +63,7 @@ pnpm dev
    pnpm build
    pnpm start
    ```
-4. 上线前务必修改或删除演示账号（公开的演示密码谁都能登录）。
-5. 建议放在 Nginx / OpenResty 等反向代理后面，并让代理传 `X-Real-IP` / `X-Forwarded-Proto`：限流按客户端 IP 统计，Cookie 在 HTTPS 下自动加 `Secure`，配置了根域名时登录状态会共享到所有二级子域名（站主在子域名上也能预览草稿）。
+4. 建议放在 Nginx / OpenResty 等反向代理后面，并让代理传 `X-Real-IP` / `X-Forwarded-Proto`：限流按客户端 IP 统计，Cookie 在 HTTPS 下自动加 `Secure`，配置了根域名时登录状态会共享到所有二级子域名（站主在子域名上也能预览草稿）。
 
 ## 🛡️ 安全与限流
 

@@ -20,6 +20,7 @@ import {
   Power,
   Search,
   Settings,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 
@@ -52,6 +53,7 @@ interface DashboardClientProps {
     providerName: string;
     model: string;
   } | null;
+  pendingApprovalCount?: number;
 }
 
 export function DashboardClient({
@@ -59,6 +61,7 @@ export function DashboardClient({
   initialSites,
   currentHost,
   aiSummary,
+  pendingApprovalCount = 0,
 }: DashboardClientProps) {
   const [sites, setSites] = useState<SiteCardItem[]>(initialSites);
   const [copiedKey, setCopiedKey] = useState<string>("");
@@ -152,15 +155,40 @@ export function DashboardClient({
       {/* 顶部欢迎栏 */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            你好，{user.name} 👋
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+              你好，{user.name} 👋
+            </h1>
+            {user.role === "ADMIN" && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                管理员
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             在这里一键创建、编辑并分发你的专属二级域名与子路径网站
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {user.role === "ADMIN" && (
+            <Link
+              href="/dashboard/admin/users"
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition ${
+                pendingApprovalCount > 0
+                  ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100/80"
+                  : "bg-white border-slate-200 text-slate-700 hover:border-indigo-300"
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 text-indigo-600" />
+              <span>
+                {pendingApprovalCount > 0
+                  ? `待审批账号 (${pendingApprovalCount})`
+                  : "账号审批"}
+              </span>
+            </Link>
+          )}
           <Link
             href="/dashboard/settings"
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition ${

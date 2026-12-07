@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
   signSessionToken,
+  USER_STATUS,
   verifyPassword,
 } from "@/lib/auth";
 import {
@@ -56,20 +57,58 @@ export async function POST(req: NextRequest) {
     }
     resetRateLimit(failKey);
 
+    if (user.status === USER_STATUS.PENDING) {
+      return NextResponse.json(
+        { error: "您的注册申请正在等待管理员审批，审批通过后即可登录" },
+        { status: 403 }
+      );
+    }
+    if (user.status === USER_STATUS.REJECTED) {
+      return NextResponse.json(
+        { error: "您的注册申请未通过管理员审批，可在注册页重新提交申请" },
+        { status: 403 }
+      );
+    }
+    if (user.status !== USER_STATUS.APPROVED) {
+      return NextResponse.json(
+        { error: "当前账号状态不可登录，请联系管理员" },
+        { status: 403 }
+      );
+    }
+
+    // 系统中尚无管理员时，第一个成功登录的账号自动成为管理员
+    const activeUser = await prisma.$transaction(async (tx) => {
+      const existingAdmin = await tx.user.findFirst({
+        where: { role: "ADMIN" },
+        select: { id: true },
+      });
+      if (!existingAdmin && user.role !== "ADMIN") {
+        return tx.user.update({
+          where: { id: user.id },
+          data: {
+            role: "ADMIN",
+            reviewedAt: user.reviewedAt ?? new Date(),
+          },
+        });
+      }
+      return user;
+    });
+
     const token = await signSessionToken({
-      userId: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
+      userId: activeUser.id,
+      email: activeUser.email,
+      name: activeUser.name,
+      role: activeUser.role,
     });
 
     const res = NextResponse.json({
       user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
+        id: activeUser.id,
+        name: activeUser.name,
+        email: activeUser.email,
+        role: activeUser.role,
       },
+      promotedToAdmin: user.role !== "ADMIN" && activeUser.role === "ADMIN",
     });
 
     res.cookies.set(SESSION_COOKIE_NAME, token, sessionCookieOptions(req));

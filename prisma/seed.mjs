@@ -1,26 +1,20 @@
-import { randomBytes, scryptSync } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-function hashPassword(password) {
-  const salt = randomBytes(16).toString("hex");
-  const derived = scryptSync(password, salt, 64).toString("hex");
-  return `${salt}:${derived}`;
-}
-
 async function main() {
-  const demoUser = await prisma.user.upsert({
-    where: { email: "demo@subsite.studio" },
-    // 演示账号只能是普通用户，避免公开的演示密码拿到管理员权限
-    update: { role: "USER" },
-    create: {
-      name: "官方创作者演示",
-      email: "demo@subsite.studio",
-      passwordHash: hashPassword("demo123456"),
-      role: "USER",
-    },
+  const ownerUser = await prisma.user.findFirst({
+    where: { status: "APPROVED" },
+    orderBy: [{ role: "asc" }, { createdAt: "asc" }],
+    select: { id: true, email: true },
   });
+
+  if (!ownerUser) {
+    console.log(
+      "⚠️ 当前数据库尚无已审批用户，请先在平台注册首位管理员账号后再运行 pnpm run db:seed 填充示例站点。"
+    );
+    return;
+  }
 
   const demoSites = [
     {
@@ -418,7 +412,7 @@ async function main() {
         customHtml: item.customHtml || "",
         published: true,
         showInExplore: true,
-        ownerId: demoUser.id,
+        ownerId: ownerUser.id,
       },
     });
 
@@ -439,7 +433,9 @@ async function main() {
     }
   }
 
-  console.log("✅ Seed completed: demo@subsite.studio + 4 showcase sub-sites ready!");
+  console.log(
+    `✅ Seed completed: 4 showcase sub-sites ready (owner: ${ownerUser.email})!`
+  );
 }
 
 main()

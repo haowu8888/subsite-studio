@@ -5,6 +5,7 @@ import {
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
   signSessionToken,
+  USER_STATUS,
 } from "@/lib/auth";
 import {
   badJson,
@@ -44,25 +45,70 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing) {
-      return NextResponse.json(
-        { error: "该邮箱已被注册，请直接登录" },
-        { status: 409 }
-      );
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.user.findUnique({ where: { email } });
+      if (existing) {
+        if (existing.status === USER_STATUS.APPROVED) {
+          return { conflict: "该邮箱已被注册，请直接登录" } as const;
+        }
+        if (existing.status === USER_STATUS.PENDING) {
+          return {
+            conflict: "该邮箱已提交注册申请，正在等待管理员审批",
+          } as const;
+        }
+      }
+
+      const existingAdmin = await tx.user.findFirst({
+        where: { role: "ADMIN" },
+        select: { id: true },
+      });
+
+      const isFirstAdmin = !existingAdmin;
+      const role = isFirstAdmin ? "ADMIN" : "USER";
+      const status = isFirstAdmin ? USER_STATUS.APPROVED : USER_STATUS.PENDING;
+      const reviewedAt = isFirstAdmin ? new Date() : null;
+      const passwordHash = hashPassword(password);
+
+      const user = existing
+        ? await tx.user.update({
+            where: { id: existing.id },
+            data: {
+              name,
+              passwordHash,
+              role,
+              status,
+              reviewedAt,
+            },
+          })
+        : await tx.user.create({
+            data: {
+              name,
+              email,
+              passwordHash,
+              role,
+              status,
+              reviewedAt,
+            },
+          });
+
+      return { user, isFirstAdmin } as const;
+    });
+
+    if ("conflict" in result) {
+      return NextResponse.json({ error: result.conflict }, { status: 409 });
     }
 
-    const userCount = await prisma.user.count();
-    const role = userCount === 0 ? "ADMIN" : "USER";
+    const { user, isFirstAdmin } = result;
 
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        passwordHash: hashPassword(password),
-        role,
-      },
-    });
+    if (!isFirstAdmin) {
+      return NextResponse.json(
+        {
+          pendingApproval: true,
+          message: "注册申请已提交，请等待管理员审批通过后再登录",
+        },
+        { status: 202 }
+      );
+    }
 
     const token = await signSessionToken({
       userId: user.id,
@@ -72,6 +118,7 @@ export async function POST(req: NextRequest) {
     });
 
     const res = NextResponse.json({
+      pendingApproval: false,
       user: {
         id: user.id,
         name: user.name,

@@ -13,10 +13,16 @@ model User {
   name         String
   passwordHash String
   role         String        @default("USER")
+  // 账号审批状态：APPROVED（已通过）、PENDING（待审批）、REJECTED（已拒绝）
+  status       String        @default("APPROVED")
+  reviewedAt   DateTime?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   sites        Site[]
   aiConfig     UserAiConfig?
+
+  @@index([status])
+  @@index([role])
 }
 
 model UserAiConfig {

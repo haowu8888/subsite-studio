@@ -1,14 +1,18 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Compass,
   Cpu,
   Layers,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Plus,
+  ShieldCheck,
+  type LucideIcon,
 } from "lucide-react";
 
 interface NavbarProps {
@@ -20,7 +24,130 @@ interface NavbarProps {
   } | null;
 }
 
+interface NavMenuItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  active: boolean;
+}
+
+function NavLinkInner({
+  label,
+  icon: Icon,
+  active,
+}: {
+  label: string;
+  icon: LucideIcon;
+  active: boolean;
+}) {
+  const { pending } = useLinkStatus();
+  const highlighted = active || pending;
+
+  return (
+    <>
+      {pending && (
+        <span
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 z-50 h-0.5 bg-indigo-600 animate-pulse pointer-events-none"
+        />
+      )}
+      <span
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl transition ${
+          highlighted
+            ? "text-indigo-600 bg-indigo-50/90 font-semibold"
+            : "text-slate-600 hover:text-indigo-600 hover:bg-slate-100/80"
+        }`}
+      >
+        {pending ? (
+          <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+        ) : (
+          <Icon className="w-4 h-4" />
+        )}
+        <span>{label}</span>
+      </span>
+    </>
+  );
+}
+
+function MobileNavIconInner({
+  icon: Icon,
+  active,
+}: {
+  icon: LucideIcon;
+  active: boolean;
+}) {
+  const { pending } = useLinkStatus();
+  const highlighted = active || pending;
+
+  return (
+    <span
+      className={`inline-flex items-center justify-center p-2 rounded-xl transition ${
+        highlighted
+          ? "text-indigo-600 bg-indigo-50"
+          : "text-slate-600 hover:bg-slate-100"
+      }`}
+    >
+      {pending ? (
+        <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+      ) : (
+        <Icon className="w-4 h-4" />
+      )}
+    </span>
+  );
+}
+
 export function Navbar({ user }: NavbarProps) {
+  const pathname = usePathname() || "";
+  const router = useRouter();
+
+  const isExploreActive =
+    pathname === "/explore" || pathname.startsWith("/explore/");
+  const isSettingsActive =
+    pathname === "/dashboard/settings" ||
+    pathname.startsWith("/dashboard/settings/");
+  const isAdminActive =
+    pathname === "/dashboard/admin/users" ||
+    pathname.startsWith("/dashboard/admin/");
+  const isDashboardActive =
+    pathname === "/dashboard" ||
+    pathname === "/dashboard/new" ||
+    pathname.startsWith("/dashboard/sites");
+
+  const menuItems: NavMenuItem[] = [
+    {
+      href: "/explore",
+      label: "站点广场",
+      icon: Compass,
+      active: isExploreActive,
+    },
+    ...(user
+      ? [
+          {
+            href: "/dashboard",
+            label: "我的控制台",
+            icon: LayoutDashboard,
+            active: isDashboardActive,
+          },
+          {
+            href: "/dashboard/settings",
+            label: "AI 模型设置",
+            icon: Cpu,
+            active: isSettingsActive,
+          },
+          ...(user.role === "ADMIN"
+            ? [
+                {
+                  href: "/dashboard/admin/users",
+                  label: "账号审批",
+                  icon: ShieldCheck,
+                  active: isAdminActive,
+                },
+              ]
+            : []),
+        ]
+      : []),
+  ];
+
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     window.location.href = "/";
@@ -29,7 +156,7 @@ export function Navbar({ user }: NavbarProps) {
   return (
     <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-6 lg:gap-8">
           <Link href="/" className="flex items-center gap-2.5 group">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition">
               <Layers className="w-5 h-5" />
@@ -44,47 +171,52 @@ export function Navbar({ user }: NavbarProps) {
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-            <Link
-              href="/explore"
-              className="inline-flex items-center gap-1.5 hover:text-indigo-600 transition"
-            >
-              <Compass className="w-4 h-4" />
-              <span>站点广场</span>
-            </Link>
-            {user && (
-              <>
-                <Link
-                  href="/dashboard"
-                  className="inline-flex items-center gap-1.5 hover:text-indigo-600 transition"
-                >
-                  <LayoutDashboard className="w-4 h-4" />
-                  <span>我的控制台</span>
-                </Link>
-                <Link
-                  href="/dashboard/settings"
-                  className="inline-flex items-center gap-1.5 hover:text-indigo-600 transition"
-                >
-                  <Cpu className="w-4 h-4" />
-                  <span>AI 模型设置</span>
-                </Link>
-              </>
-            )}
+          <nav className="hidden md:flex items-center gap-2 text-sm font-medium">
+            {menuItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                onMouseEnter={() => router.prefetch(item.href)}
+                onFocus={() => router.prefetch(item.href)}
+                aria-current={item.active ? "page" : undefined}
+              >
+                <NavLinkInner
+                  label={item.label}
+                  icon={item.icon}
+                  active={item.active}
+                />
+              </Link>
+            ))}
           </nav>
         </div>
 
         <div className="flex items-center gap-2.5">
           {user ? (
             <>
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/dashboard/admin/users"
+                  title="账号审批"
+                  onMouseEnter={() => router.prefetch("/dashboard/admin/users")}
+                  className="md:hidden"
+                >
+                  <MobileNavIconInner
+                    icon={ShieldCheck}
+                    active={isAdminActive}
+                  />
+                </Link>
+              )}
               <Link
                 href="/dashboard/settings"
                 title="AI 模型设置"
-                className="md:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100 transition"
+                onMouseEnter={() => router.prefetch("/dashboard/settings")}
+                className="md:hidden"
               >
-                <Cpu className="w-4 h-4" />
+                <MobileNavIconInner icon={Cpu} active={isSettingsActive} />
               </Link>
               <Link
                 href="/dashboard/new"
+                onMouseEnter={() => router.prefetch("/dashboard/new")}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition"
               >
                 <Plus className="w-4 h-4" />
@@ -92,6 +224,7 @@ export function Navbar({ user }: NavbarProps) {
               </Link>
               <Link
                 href="/dashboard"
+                onMouseEnter={() => router.prefetch("/dashboard")}
                 className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-sm font-medium transition"
               >
                 <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">

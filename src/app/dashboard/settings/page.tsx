@@ -12,8 +12,7 @@ interface PageProps {
 }
 
 export default async function AiSettingsPage({ searchParams }: PageProps) {
-  const sp = await searchParams;
-  const user = await getCurrentUser();
+  const [sp, user] = await Promise.all([searchParams, getCurrentUser()]);
   if (!user) {
     redirect("/login?next=/dashboard/settings");
   }

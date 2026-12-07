@@ -1,37 +1,51 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, USER_STATUS } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAiSummary } from "@/lib/ai-config";
 import { Navbar } from "@/components/Navbar";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 
 export default async function DashboardPage() {
-  const user = await getCurrentUser();
+  const [user, hdrs] = await Promise.all([getCurrentUser(), headers()]);
   if (!user) {
     redirect("/login?next=/dashboard");
   }
 
-  const hdrs = await headers();
   const currentHost = hdrs.get("host") || "localhost:3001";
 
-  const [sites, unreadGroups, aiSummary] = await Promise.all([
-    prisma.site.findMany({
-      where: { ownerId: user.id },
-      orderBy: { updatedAt: "desc" },
-      include: {
-        _count: {
-          select: { leads: true },
+  const [sites, unreadGroups, aiSummary, pendingApprovalCount] =
+    await Promise.all([
+      prisma.site.findMany({
+        where: { ownerId: user.id },
+        orderBy: { updatedAt: "desc" },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          favicon: true,
+          mode: true,
+          templateKey: true,
+          published: true,
+          showInExplore: true,
+          views: true,
+          updatedAt: true,
+          _count: {
+            select: { leads: true },
+          },
         },
-      },
-    }),
-    prisma.siteLead.groupBy({
-      by: ["siteId"],
-      where: { read: false, site: { ownerId: user.id } },
-      _count: { _all: true },
-    }),
-    getAiSummary(user.id),
-  ]);
+      }),
+      prisma.siteLead.groupBy({
+        by: ["siteId"],
+        where: { read: false, site: { ownerId: user.id } },
+        _count: { _all: true },
+      }),
+      getAiSummary(user.id),
+      user.role === "ADMIN"
+        ? prisma.user.count({ where: { status: USER_STATUS.PENDING } })
+        : Promise.resolve(0),
+    ]);
   const unreadBySite = new Map(unreadGroups.map((g) => [g.siteId, g._count._all]));
 
   const serializedSites = sites.map((s) => ({
@@ -58,6 +72,7 @@ export default async function DashboardPage() {
         initialSites={serializedSites}
         currentHost={currentHost}
         aiSummary={aiSummary}
+        pendingApprovalCount={pendingApprovalCount}
       />
     </div>
   );

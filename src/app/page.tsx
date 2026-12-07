@@ -39,7 +39,7 @@ export default async function HomePage() {
 
   const [totalSites, totalUsers] = await Promise.all([
     prisma.site.count({ where: { published: true } }),
-    prisma.user.count(),
+    prisma.user.count({ where: { status: "APPROVED" } }),
   ]);
 
   return (

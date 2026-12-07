@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
@@ -59,7 +60,23 @@ export async function getSession(): Promise<SessionPayload | null> {
   return verifySessionToken(token);
 }
 
-export async function getCurrentUser() {
+export const USER_STATUS = {
+  APPROVED: "APPROVED",
+  PENDING: "PENDING",
+  REJECTED: "REJECTED",
+} as const;
+
+export type UserStatus = (typeof USER_STATUS)[keyof typeof USER_STATUS];
+
+export async function hasAdminAccount(): Promise<boolean> {
+  const admin = await prisma.user.findFirst({
+    where: { role: "ADMIN", status: USER_STATUS.APPROVED },
+    select: { id: true },
+  });
+  return Boolean(admin);
+}
+
+export const getCurrentUser = cache(async () => {
   const session = await getSession();
   if (!session) return null;
   const user = await prisma.user.findUnique({
@@ -69,8 +86,23 @@ export async function getCurrentUser() {
       email: true,
       name: true,
       role: true,
+      status: true,
       createdAt: true,
     },
   });
+  if (!user || user.status !== USER_STATUS.APPROVED) {
+    return null;
+  }
   return user;
+});
+
+export async function requireAdminUser() {
+  const user = await getCurrentUser();
+  if (!user) {
+    return { error: "请先登录", status: 401 as const, user: null };
+  }
+  if (user.role !== "ADMIN") {
+    return { error: "仅管理员可执行此操作", status: 403 as const, user: null };
+  }
+  return { error: null, status: 200 as const, user };
 }

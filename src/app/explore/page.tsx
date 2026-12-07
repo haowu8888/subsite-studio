@@ -16,35 +16,44 @@ export default async function ExplorePage({ searchParams }: PageProps) {
   const q = (sp.q || "").trim();
   const modeFilter = sp.mode || "ALL";
 
-  const user = await getCurrentUser();
-  const hdrs = await headers();
-  const currentHost = hdrs.get("host") || "localhost:3000";
-
-  const sites = await prisma.site.findMany({
-    where: {
-      published: true,
-      accessPasswordHash: "",
-      showInExplore: true,
-      ...(modeFilter === "TEMPLATE" || modeFilter === "CUSTOM_HTML"
-        ? { mode: modeFilter }
-        : {}),
-      ...(q
-        ? {
-            OR: [
-              { name: { contains: q } },
-              { slug: { contains: q.toLowerCase() } },
-              { description: { contains: q } },
-            ],
-          }
-        : {}),
-    },
-    orderBy: [{ views: "desc" }, { updatedAt: "desc" }],
-    include: {
-      owner: {
-        select: { name: true },
+  const [user, hdrs, sites] = await Promise.all([
+    getCurrentUser(),
+    headers(),
+    prisma.site.findMany({
+      where: {
+        published: true,
+        accessPasswordHash: "",
+        showInExplore: true,
+        ...(modeFilter === "TEMPLATE" || modeFilter === "CUSTOM_HTML"
+          ? { mode: modeFilter }
+          : {}),
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q } },
+                { slug: { contains: q.toLowerCase() } },
+                { description: { contains: q } },
+              ],
+            }
+          : {}),
       },
-    },
-  });
+      orderBy: [{ views: "desc" }, { updatedAt: "desc" }],
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        description: true,
+        favicon: true,
+        mode: true,
+        templateKey: true,
+        views: true,
+        owner: {
+          select: { name: true },
+        },
+      },
+    }),
+  ]);
+  const currentHost = hdrs.get("host") || "localhost:3000";
 
   return (
     <div className="min-h-screen bg-slate-50">
