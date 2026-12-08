@@ -15,6 +15,8 @@ import {
   tooManyRequests,
 } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
+import { consumeEmailCode } from "@/lib/email-code";
+import { isMailEnabled } from "@/lib/mailer";
 
 export async function POST(req: NextRequest) {
   const wait = await rateLimit(`register:${getClientIp(req)}`, 5, 60 * 60 * 1000);
@@ -26,6 +28,7 @@ export async function POST(req: NextRequest) {
     const name = String(body.name || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
+    const code = String(body.code || "");
 
     if (!name || name.length < 2 || name.length > 30) {
       return NextResponse.json(
@@ -44,6 +47,20 @@ export async function POST(req: NextRequest) {
         { error: "密码长度需要 6–128 位" },
         { status: 400 }
       );
+    }
+
+    // 开了邮件服务时必须先验证邮箱；先查重再核验证码，免得验证码被白白用掉
+    if (isMailEnabled()) {
+      const taken = await prisma.user.findFirst({
+        where: { email, status: { not: USER_STATUS.REJECTED } },
+        select: { status: true },
+      });
+      if (!taken && !(await consumeEmailCode(email, "register", code))) {
+        return NextResponse.json(
+          { error: code ? "邮箱验证码不正确或已过期" : "请输入邮箱验证码" },
+          { status: 400 }
+        );
+      }
     }
 
     const result = await prisma.$transaction(async (tx) => {

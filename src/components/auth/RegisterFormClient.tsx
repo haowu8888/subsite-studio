@@ -5,14 +5,21 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { safeInternalPath } from "@/lib/domain";
 import { Clock, Layers, ShieldAlert, ShieldCheck } from "lucide-react";
+import { EmailCodeField } from "./EmailCodeField";
 
-function RegisterFormInner({ hasAdmin }: { hasAdmin: boolean }) {
+interface RegisterFormProps {
+  hasAdmin: boolean;
+  emailVerification: boolean;
+}
+
+function RegisterFormInner({ hasAdmin, emailVerification }: RegisterFormProps) {
   const searchParams = useSearchParams();
   const nextUrl = safeInternalPath(searchParams.get("next"));
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [pendingEmail, setPendingEmail] = useState("");
@@ -25,7 +32,7 @@ function RegisterFormInner({ hasAdmin }: { hasAdmin: boolean }) {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, password, code }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -143,6 +150,15 @@ function RegisterFormInner({ hasAdmin }: { hasAdmin: boolean }) {
                   />
                 </div>
 
+                {emailVerification && (
+                  <EmailCodeField
+                    email={email}
+                    purpose="register"
+                    value={code}
+                    onChange={setCode}
+                  />
+                )}
+
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
                     设置密码（至少 6 位）
@@ -198,10 +214,10 @@ function RegisterFormInner({ hasAdmin }: { hasAdmin: boolean }) {
   );
 }
 
-export function RegisterFormClient({ hasAdmin }: { hasAdmin: boolean }) {
+export function RegisterFormClient(props: RegisterFormProps) {
   return (
     <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
-      <RegisterFormInner hasAdmin={hasAdmin} />
+      <RegisterFormInner {...props} />
     </Suspense>
   );
 }

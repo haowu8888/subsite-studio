@@ -16,6 +16,8 @@ model User {
   // 账号审批状态：APPROVED（已通过）、PENDING（待审批）、REJECTED（已拒绝）
   status       String        @default("APPROVED")
   reviewedAt   DateTime?
+  // 改密码（找回密码）的时间，早于此时签发的会话一律失效
+  passwordChangedAt DateTime?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   sites        Site[]
@@ -115,4 +117,17 @@ model RateLimitHit {
   at  DateTime @default(now())
 
   @@index([key, at])
+}
+
+// 邮箱验证码（注册 / 找回密码），只存哈希；同一邮箱同一用途只保留最新一条
+model EmailCode {
+  id        String   @id @default(cuid())
+  email     String
+  purpose   String
+  codeHash  String
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@unique([email, purpose])
 }

@@ -6,6 +6,7 @@ export const RESERVED_SLUGS = new Set([
   "dashboard",
   "login",
   "register",
+  "forgot-password",
   "logout",
   "explore",
   "s",

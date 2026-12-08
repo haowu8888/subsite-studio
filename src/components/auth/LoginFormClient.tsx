@@ -6,7 +6,12 @@ import { useSearchParams } from "next/navigation";
 import { safeInternalPath } from "@/lib/domain";
 import { Layers, ShieldCheck } from "lucide-react";
 
-function LoginFormInner({ hasAdmin }: { hasAdmin: boolean }) {
+interface LoginFormProps {
+  hasAdmin: boolean;
+  canResetPassword: boolean;
+}
+
+function LoginFormInner({ hasAdmin, canResetPassword }: LoginFormProps) {
   const searchParams = useSearchParams();
   const nextUrl = safeInternalPath(searchParams.get("next"));
 
@@ -84,9 +89,19 @@ function LoginFormInner({ hasAdmin }: { hasAdmin: boolean }) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                登录密码
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-sm font-medium text-slate-700">
+                  登录密码
+                </label>
+                {canResetPassword && (
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-medium text-indigo-600 hover:text-indigo-500"
+                  >
+                    忘记密码？
+                  </Link>
+                )}
+              </div>
               <input
                 type="password"
                 required
@@ -131,10 +146,10 @@ function LoginFormInner({ hasAdmin }: { hasAdmin: boolean }) {
   );
 }
 
-export function LoginFormClient({ hasAdmin }: { hasAdmin: boolean }) {
+export function LoginFormClient(props: LoginFormProps) {
   return (
     <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
-      <LoginFormInner hasAdmin={hasAdmin} />
+      <LoginFormInner {...props} />
     </Suspense>
   );
 }

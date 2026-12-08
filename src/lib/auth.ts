@@ -88,12 +88,27 @@ export const getCurrentUser = cache(async () => {
       role: true,
       status: true,
       createdAt: true,
+      passwordChangedAt: true,
     },
   });
   if (!user || user.status !== USER_STATUS.APPROVED) {
     return null;
   }
-  return user;
+  // 找回密码后，之前签发的会话全部失效
+  if (
+    user.passwordChangedAt &&
+    (session.issuedAt ?? 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)
+  ) {
+    return null;
+  }
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+  };
 });
 
 export async function requireAdminUser() {

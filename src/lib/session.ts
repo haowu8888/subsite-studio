@@ -25,10 +25,13 @@ export interface SessionPayload {
   email: string;
   name: string;
   role: string;
+  /** 签发时间（秒），只在校验时填入 */
+  issuedAt?: number;
 }
 
 export async function signSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT({ ...payload })
+  const { userId, email, name, role } = payload;
+  return new SignJWT({ userId, email, name, role })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("14d")
@@ -48,6 +51,7 @@ export async function verifySessionToken(
       email: String(payload.email || ""),
       name: String(payload.name || ""),
       role: String(payload.role || "USER"),
+      issuedAt: typeof payload.iat === "number" ? payload.iat : undefined,
     };
   } catch {
     return null;
