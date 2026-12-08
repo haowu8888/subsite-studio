@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { badJson, rateLimit, readJson, tooManyRequests } from "@/lib/http";
+import { badJson, readJson, tooManyRequests } from "@/lib/http";
+import { rateLimit } from "@/lib/rate-limit";
 import { decryptSecret } from "@/lib/secret-box";
+import { guardedPostJson } from "@/lib/guarded-fetch";
 import { checkPublicHttpUrl } from "@/lib/url-guard";
 
 export async function POST(req: NextRequest) {
@@ -11,7 +13,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "请先登录" }, { status: 401 });
   }
 
-  const wait = rateLimit(`ai-test:${user.id}`, 10, 60 * 1000);
+  const wait = await rateLimit(`ai-test:${user.id}`, 10, 60 * 1000);
   if (wait) return tooManyRequests(wait);
 
   try {
@@ -46,14 +48,13 @@ export async function POST(req: NextRequest) {
       ? baseUrl
       : `${baseUrl}/chat/completions`;
 
-    const resp = await fetch(endpoint, {
-      method: "POST",
+    const resp = await guardedPostJson(endpoint, {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
-      signal: AbortSignal.timeout(15000),
-      redirect: "error",
+      timeoutMs: 15000,
+      blockPrivate: true,
       body: JSON.stringify({
         model,
         max_tokens: 16,
@@ -63,7 +64,7 @@ export async function POST(req: NextRequest) {
     });
 
     const latencyMs = Date.now() - start;
-    const rawText = await resp.text();
+    const rawText = resp.text;
 
     if (!resp.ok) {
       // 只回显接口返回的 JSON 错误信息，不回显原始响应内容

@@ -17,7 +17,7 @@ function isPrivateIpv4(ip: string): boolean {
   );
 }
 
-function isPrivateIp(ip: string): boolean {
+export function isPrivateIp(ip: string): boolean {
   if (isIP(ip) === 4) return isPrivateIpv4(ip);
   const lower = ip.toLowerCase();
   const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);

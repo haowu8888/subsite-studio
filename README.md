@@ -28,8 +28,10 @@
 pnpm install
 
 # 2. 初始化数据库与演示站点（已完成）
-pnpm run db:push
+pnpm run db:migrate
 pnpm run db:seed
+# 以前用 db push 建的老库先标记基线再迁移（只需一次）：
+#   pnpm exec prisma migrate resolve --applied 0_init && pnpm run db:migrate
 
 # 3. 启动开发服务器
 pnpm dev
@@ -63,12 +65,26 @@ pnpm dev
    pnpm build
    pnpm start
    ```
-4. 建议放在 Nginx / OpenResty 等反向代理后面，并让代理传 `X-Real-IP` / `X-Forwarded-Proto`：限流按客户端 IP 统计，Cookie 在 HTTPS 下自动加 `Secure`，配置了根域名时登录状态会共享到所有二级子域名（站主在子域名上也能预览草稿）。
+4. 放在 Nginx / OpenResty 等反向代理后面，并让代理**覆盖写入** `X-Real-IP`（`proxy_set_header X-Real-IP $remote_addr;`）和 `X-Forwarded-Proto`。限流按客户端 IP 统计，只认 `CLIENT_IP_HEADER` 指定的头（默认 `x-real-ip`）；应用端口只对代理开放（如 Docker `-p 127.0.0.1:3000:3000`），否则客户端可以直连并伪造这个头。Cookie 在 HTTPS 下自动加 `Secure`，配置了根域名时登录状态会共享到所有二级子域名（站主在子域名上也能预览草稿）。
 
 ## 🛡️ 安全与限流
 
-- 登录：同一 IP 15 分钟 30 次；同一账号密码错 8 次锁 15 分钟。注册：同一 IP 每小时 5 次。
+- 登录：同一 IP 15 分钟 30 次；同一 IP 对同一账号密码错 8 次，只锁这个 IP 15 分钟（别人输错不会把账号主人锁在外面）；同一账号 1 小时内各 IP 合计错 100 次才整体锁定。注册：同一 IP 每小时 5 次。
+- 被拒绝的账号重新申请注册时必须用原密码，防止别人用同一邮箱覆盖账号。
+- 子站访问密码 6–64 位；同一 IP 对同一站点 10 分钟 10 次尝试，单站每小时最多 200 次失败。
 - 访客留言：同一 IP 对同一站点 10 分钟 5 次、每小时共 20 次，单站每天 200 条；表单带蜜罐字段过滤机器人。
-- AI：用户自己的模型每小时 30 次，平台默认模型每人每天 10 次；模型接口地址禁止指向内网 / 本机（自建 Ollama 等可设 `AI_ALLOW_PRIVATE_BASE_URL="true"`）。
-- 限流计数在进程内存里，重启清零；多实例部署需要换成 Redis。
+- AI：用户自己的模型每小时 30 次，平台默认模型每人每天 10 次；模型接口地址禁止指向内网 / 本机（自建 Ollama 等可设 `AI_ALLOW_PRIVATE_BASE_URL="true"`）。连接时校验实际解析到的 IP，防 DNS 重绑定。注意：`198.18.0.0/15`（Clash 等代理的 fake-ip 网段）是放行的，服务器若用 fake-ip DNS，这层校验看不到真实 IP。
+- 限流计数存在数据库（`RateLimitHit` 表），重启不清零；一天前的记录自动清理。
+- 举报：每个子站左下角有「举报」入口，管理员在「举报处理」里下线 / 恢复站点；下线后访客、留言、统计都停用，站主不能自行恢复，也不能复制该站。
 - 子站字段限制：自定义 HTML 512KB，主题 / 内容配置各 200KB。
+
+## 🧪 开发
+
+```bash
+pnpm lint          # ESLint（next/core-web-vitals + next/typescript）
+pnpm typecheck     # tsc --noEmit
+pnpm test          # Vitest，自动建临时 SQLite 库并跑迁移
+pnpm run db:migrate:dev --name xxx   # 改了 schema.prisma 后生成新迁移
+```
+
+数据库结构变更走 `prisma/migrations`，容器启动时执行 `migrate deploy`；老库（db push 建的、没有迁移记录）会自动先把 `0_init` 标记为已执行。

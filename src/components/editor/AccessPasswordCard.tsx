@@ -63,14 +63,14 @@ export function AccessPasswordCard({
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder={hasPassword ? "输入新密码可修改" : "设置 4–64 位访问密码"}
+          placeholder={hasPassword ? "输入新密码可修改" : "设置 6–64 位访问密码"}
           maxLength={64}
           autoComplete="new-password"
           className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs"
         />
         <button
           type="button"
-          disabled={busy || password.length < 4}
+          disabled={busy || password.length < 6}
           onClick={() => submit(password)}
           className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold shrink-0"
         >

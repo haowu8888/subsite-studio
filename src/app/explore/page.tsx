@@ -22,6 +22,7 @@ export default async function ExplorePage({ searchParams }: PageProps) {
     prisma.site.findMany({
       where: {
         published: true,
+        suspended: false,
         accessPasswordHash: "",
         showInExplore: true,
         ...(modeFilter === "TEMPLATE" || modeFilter === "CUSTOM_HTML"

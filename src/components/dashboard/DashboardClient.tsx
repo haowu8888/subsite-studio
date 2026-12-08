@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Eye,
   Files,
+  Flag,
   Globe,
   Inbox,
   LayoutTemplate,
@@ -33,6 +34,7 @@ interface SiteCardItem {
   mode: string;
   templateKey: string;
   published: boolean;
+  suspended: boolean;
   showInExplore: boolean;
   views: number;
   leadsCount: number;
@@ -54,6 +56,7 @@ interface DashboardClientProps {
     model: string;
   } | null;
   pendingApprovalCount?: number;
+  openReportCount?: number;
 }
 
 export function DashboardClient({
@@ -62,6 +65,7 @@ export function DashboardClient({
   currentHost,
   aiSummary,
   pendingApprovalCount = 0,
+  openReportCount = 0,
 }: DashboardClientProps) {
   const [sites, setSites] = useState<SiteCardItem[]>(initialSites);
   const [copiedKey, setCopiedKey] = useState<string>("");
@@ -187,6 +191,15 @@ export function DashboardClient({
                   ? `待审批账号 (${pendingApprovalCount})`
                   : "账号审批"}
               </span>
+            </Link>
+          )}
+          {user.role === "ADMIN" && openReportCount > 0 && (
+            <Link
+              href="/dashboard/admin/reports"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100/80"
+            >
+              <Flag className="w-4 h-4" />
+              <span>待处理举报 ({openReportCount})</span>
             </Link>
           )}
           <Link
@@ -360,6 +373,14 @@ export function DashboardClient({
                           >
                             {site.published ? "● 已上线" : "○ 草稿"}
                           </span>
+                          {site.suspended && (
+                            <span
+                              title="站点已被平台管理员下线，访客无法访问，如有疑问请联系管理员"
+                              className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200"
+                            >
+                              ⛔ 已被平台下线
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
                           {site.mode === "CUSTOM_HTML" ? (

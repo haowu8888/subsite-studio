@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Compass,
   Cpu,
+  Flag,
   Layers,
   LayoutDashboard,
   Loader2,
@@ -107,7 +108,10 @@ export function Navbar({ user }: NavbarProps) {
     pathname.startsWith("/dashboard/settings/");
   const isAdminActive =
     pathname === "/dashboard/admin/users" ||
-    pathname.startsWith("/dashboard/admin/");
+    pathname.startsWith("/dashboard/admin/users/");
+  const isReportsActive =
+    pathname === "/dashboard/admin/reports" ||
+    pathname.startsWith("/dashboard/admin/reports/");
   const isDashboardActive =
     pathname === "/dashboard" ||
     pathname === "/dashboard/new" ||
@@ -141,6 +145,12 @@ export function Navbar({ user }: NavbarProps) {
                   label: "账号审批",
                   icon: ShieldCheck,
                   active: isAdminActive,
+                },
+                {
+                  href: "/dashboard/admin/reports",
+                  label: "举报处理",
+                  icon: Flag,
+                  active: isReportsActive,
                 },
               ]
             : []),
@@ -204,6 +214,16 @@ export function Navbar({ user }: NavbarProps) {
                     icon={ShieldCheck}
                     active={isAdminActive}
                   />
+                </Link>
+              )}
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/dashboard/admin/reports"
+                  title="举报处理"
+                  onMouseEnter={() => router.prefetch("/dashboard/admin/reports")}
+                  className="md:hidden"
+                >
+                  <MobileNavIconInner icon={Flag} active={isReportsActive} />
                 </Link>
               )}
               <Link

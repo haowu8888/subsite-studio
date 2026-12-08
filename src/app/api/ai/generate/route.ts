@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { generateSiteByAi } from "@/lib/ai-generator";
 import { resolveAiCredentials } from "@/lib/ai-config";
-import { badJson, rateLimit, readJson, tooManyRequests } from "@/lib/http";
+import { badJson, readJson, tooManyRequests } from "@/lib/http";
+import { rateLimit } from "@/lib/rate-limit";
 import { checkPublicHttpUrl } from "@/lib/url-guard";
 
 export async function POST(req: NextRequest) {
@@ -30,8 +31,8 @@ export async function POST(req: NextRequest) {
   // 平台默认模型消耗的是平台额度，限制更严格
   const wait =
     aiConfig.source === "platform"
-      ? rateLimit(`ai-gen:platform:${user.id}`, 10, 24 * 60 * 60 * 1000)
-      : rateLimit(`ai-gen:${user.id}`, 30, 60 * 60 * 1000);
+      ? await rateLimit(`ai-gen:platform:${user.id}`, 10, 24 * 60 * 60 * 1000)
+      : await rateLimit(`ai-gen:${user.id}`, 30, 60 * 60 * 1000);
   if (wait) {
     return tooManyRequests(
       wait,
@@ -67,6 +68,7 @@ export async function POST(req: NextRequest) {
       apiKey: aiConfig.apiKey,
       baseUrl: aiConfig.baseUrl,
       model: aiConfig.model,
+      blockPrivate: aiConfig.source === "user",
     });
 
     return NextResponse.json({ result });

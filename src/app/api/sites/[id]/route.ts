@@ -127,8 +127,8 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     // 访问密码：传空串表示取消密码
     if (typeof body.accessPassword === "string") {
       const pwd = body.accessPassword;
-      if (pwd && (pwd.length < 4 || pwd.length > 64)) {
-        return invalid("访问密码需要 4–64 个字符");
+      if (pwd && (pwd.length < 6 || pwd.length > 64)) {
+        return invalid("访问密码需要 6–64 个字符");
       }
       data.accessPasswordHash = pwd ? hashPassword(pwd) : "";
     }

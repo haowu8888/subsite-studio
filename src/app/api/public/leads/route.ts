@@ -4,10 +4,10 @@ import { getCurrentUser } from "@/lib/auth";
 import {
   badJson,
   getClientIp,
-  rateLimit,
   readJson,
   tooManyRequests,
 } from "@/lib/http";
+import { rateLimit } from "@/lib/rate-limit";
 import { isSiteUnlocked, siteAccessCookieName } from "@/lib/site-access";
 import { bumpDailyStat } from "@/lib/site-stats";
 
@@ -34,17 +34,17 @@ export async function POST(req: NextRequest) {
 
     const ip = getClientIp(req);
     const wait =
-      rateLimit(`lead:ip:${ip}:${siteId}`, 5, 10 * 60 * 1000) ||
-      rateLimit(`lead:ip:${ip}`, 20, 60 * 60 * 1000) ||
-      rateLimit(`lead:site:${siteId}`, 200, 24 * 60 * 60 * 1000);
+      await rateLimit(`lead:ip:${ip}:${siteId}`, 5, 10 * 60 * 1000) ||
+      await rateLimit(`lead:ip:${ip}`, 20, 60 * 60 * 1000) ||
+      await rateLimit(`lead:site:${siteId}`, 200, 24 * 60 * 60 * 1000);
     if (wait) return tooManyRequests(wait, "提交太频繁了，请稍后再试");
 
     const site = await prisma.site.findUnique({
       where: { id: siteId },
-      select: { id: true, published: true, ownerId: true, accessPasswordHash: true },
+      select: { id: true, published: true, suspended: true, ownerId: true, accessPasswordHash: true },
     });
 
-    if (!site || !site.published) {
+    if (!site || !site.published || site.suspended) {
       return NextResponse.json(
         { error: "当前站点暂不可接收留言" },
         { status: 404 }

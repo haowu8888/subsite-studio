@@ -53,10 +53,14 @@ model Site {
   views              Int             @default(0)
   // 访问密码（scrypt 哈希），为空表示公开访问
   accessPasswordHash String          @default("")
+  // 平台下线（管理员处理举报后设置），站主无法自行恢复
+  suspended          Boolean         @default(false)
+  suspendReason      String          @default("")
   ownerId            String
   owner              User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   leads              SiteLead[]
   dailyStats         SiteDailyStat[]
+  reports            SiteReport[]
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 
@@ -87,4 +91,28 @@ model SiteDailyStat {
   leads  Int    @default(0)
 
   @@unique([siteId, day])
+}
+
+// 访客举报：status 为 OPEN（待处理）、RESOLVED（已处理）、DISMISSED（已忽略）
+model SiteReport {
+  id        String   @id @default(cuid())
+  siteId    String
+  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  reason    String
+  detail    String   @default("")
+  contact   String   @default("")
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+
+  @@index([siteId])
+  @@index([status])
+}
+
+// 限流计数：每次请求一行，按 key + 时间窗口统计；存库所以重启不清零
+model RateLimitHit {
+  id  Int      @id @default(autoincrement())
+  key String
+  at  DateTime @default(now())
+
+  @@index([key, at])
 }

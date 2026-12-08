@@ -6,17 +6,18 @@ import {
   sessionCookieOptions,
   signSessionToken,
   USER_STATUS,
+  verifyPassword,
 } from "@/lib/auth";
 import {
   badJson,
   getClientIp,
-  rateLimit,
   readJson,
   tooManyRequests,
 } from "@/lib/http";
+import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
-  const wait = rateLimit(`register:${getClientIp(req)}`, 5, 60 * 60 * 1000);
+  const wait = await rateLimit(`register:${getClientIp(req)}`, 5, 60 * 60 * 1000);
   if (wait) return tooManyRequests(wait, "注册过于频繁，请稍后再试");
 
   try {
@@ -54,6 +55,12 @@ export async function POST(req: NextRequest) {
         if (existing.status === USER_STATUS.PENDING) {
           return {
             conflict: "该邮箱已提交注册申请，正在等待管理员审批",
+          } as const;
+        }
+        // 被拒绝的账号重新申请必须用原密码，防止别人用同一邮箱覆盖账号（被拒账号可能还有站点）
+        if (!verifyPassword(password, existing.passwordHash)) {
+          return {
+            conflict: "该邮箱已被注册；如需重新申请，请使用原来的密码",
           } as const;
         }
       }

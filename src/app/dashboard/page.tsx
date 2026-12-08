@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { getCurrentUser, USER_STATUS } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAiSummary } from "@/lib/ai-config";
+import { REPORT_STATUS } from "@/lib/site-reports";
 import { Navbar } from "@/components/Navbar";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 
@@ -14,7 +15,7 @@ export default async function DashboardPage() {
 
   const currentHost = hdrs.get("host") || "localhost:3001";
 
-  const [sites, unreadGroups, aiSummary, pendingApprovalCount] =
+  const [sites, unreadGroups, aiSummary, pendingApprovalCount, openReportCount] =
     await Promise.all([
       prisma.site.findMany({
         where: { ownerId: user.id },
@@ -28,6 +29,7 @@ export default async function DashboardPage() {
           mode: true,
           templateKey: true,
           published: true,
+          suspended: true,
           showInExplore: true,
           views: true,
           updatedAt: true,
@@ -45,6 +47,9 @@ export default async function DashboardPage() {
       user.role === "ADMIN"
         ? prisma.user.count({ where: { status: USER_STATUS.PENDING } })
         : Promise.resolve(0),
+      user.role === "ADMIN"
+        ? prisma.siteReport.count({ where: { status: REPORT_STATUS.OPEN } })
+        : Promise.resolve(0),
     ]);
   const unreadBySite = new Map(unreadGroups.map((g) => [g.siteId, g._count._all]));
 
@@ -57,6 +62,7 @@ export default async function DashboardPage() {
     mode: s.mode,
     templateKey: s.templateKey,
     published: s.published,
+    suspended: s.suspended,
     showInExplore: s.showInExplore,
     views: s.views,
     leadsCount: s._count.leads,
@@ -73,6 +79,7 @@ export default async function DashboardPage() {
         currentHost={currentHost}
         aiSummary={aiSummary}
         pendingApprovalCount={pendingApprovalCount}
+        openReportCount={openReportCount}
       />
     </div>
   );

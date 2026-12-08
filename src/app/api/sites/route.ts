@@ -7,7 +7,8 @@ import {
   getTemplateMeta,
   SiteMode,
 } from "@/lib/templates";
-import { badJson, rateLimit, readJson, tooManyRequests } from "@/lib/http";
+import { badJson, readJson, tooManyRequests } from "@/lib/http";
+import { rateLimit } from "@/lib/rate-limit";
 import {
   checkCustomHtml,
   isValidTemplateKey,
@@ -41,7 +42,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "请先登录" }, { status: 401 });
   }
 
-  const wait = rateLimit(`create-site:${user.id}`, 30, 60 * 60 * 1000);
+  const wait = await rateLimit(`create-site:${user.id}`, 30, 60 * 60 * 1000);
   if (wait) return tooManyRequests(wait, "创建站点过于频繁，请稍后再试");
 
   try {

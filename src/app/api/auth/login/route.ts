@@ -7,22 +7,24 @@ import {
   USER_STATUS,
   verifyPassword,
 } from "@/lib/auth";
+import { badJson, getClientIp, readJson, tooManyRequests } from "@/lib/http";
 import {
-  badJson,
-  getClientIp,
   isRateLimited,
   rateLimit,
-  readJson,
+  recordHit,
   resetRateLimit,
-  tooManyRequests,
-} from "@/lib/http";
+} from "@/lib/rate-limit";
 
 const FAIL_WINDOW = 15 * 60 * 1000;
-const MAX_FAILS_PER_EMAIL = 8;
+// 同一 IP 对同一账号密码错 8 次锁这个 IP；别人在别处输错不会把账号主人锁在外面
+const MAX_FAILS_PER_EMAIL_IP = 8;
+// 跨 IP 的总失败次数，防分布式撞库，阈值高到单人恶意锁号很难做到
+const MAX_FAILS_PER_EMAIL = 100;
+const EMAIL_FAIL_WINDOW = 60 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
-  const ipWait = rateLimit(`login:ip:${ip}`, 30, FAIL_WINDOW);
+  const ipWait = await rateLimit(`login:ip:${ip}`, 30, FAIL_WINDOW);
   if (ipWait) return tooManyRequests(ipWait);
 
   try {
@@ -38,8 +40,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const failKey = `login:fail:${email}`;
-    const failWait = isRateLimited(failKey, MAX_FAILS_PER_EMAIL, FAIL_WINDOW);
+    const failKey = `login:fail:${email}:${ip}`;
+    const globalFailKey = `login:fail:${email}`;
+    const failWait =
+      (await isRateLimited(failKey, MAX_FAILS_PER_EMAIL_IP, FAIL_WINDOW)) ||
+      (await isRateLimited(globalFailKey, MAX_FAILS_PER_EMAIL, EMAIL_FAIL_WINDOW));
     if (failWait) {
       return tooManyRequests(
         failWait,
@@ -49,13 +54,14 @@ export async function POST(req: NextRequest) {
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user || !verifyPassword(password, user.passwordHash)) {
-      rateLimit(failKey, MAX_FAILS_PER_EMAIL, FAIL_WINDOW);
+      await recordHit(failKey);
+      await recordHit(globalFailKey);
       return NextResponse.json(
         { error: "邮箱或密码不正确" },
         { status: 401 }
       );
     }
-    resetRateLimit(failKey);
+    await resetRateLimit(failKey);
 
     if (user.status === USER_STATUS.PENDING) {
       return NextResponse.json(
@@ -65,7 +71,7 @@ export async function POST(req: NextRequest) {
     }
     if (user.status === USER_STATUS.REJECTED) {
       return NextResponse.json(
-        { error: "您的注册申请未通过管理员审批，可在注册页重新提交申请" },
+        { error: "您的注册申请未通过管理员审批，可在注册页用原密码重新提交申请" },
         { status: 403 }
       );
     }

@@ -17,6 +17,9 @@ export async function POST(_req: NextRequest, context: RouteContext) {
   if (!source || (source.ownerId !== user.id && user.role !== "ADMIN")) {
     return NextResponse.json({ error: "源站点不存在或无权限复制" }, { status: 404 });
   }
+  if (source.suspended && user.role !== "ADMIN") {
+    return NextResponse.json({ error: "该站点已被平台下线，不能复制" }, { status: 403 });
+  }
 
   // 随机后缀可能撞上已有标识，最多重试几次
   const base = source.slug.slice(0, 28).replace(/-+$/, "");

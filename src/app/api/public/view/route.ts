@@ -21,9 +21,9 @@ export async function POST(req: NextRequest) {
 
   const site = await prisma.site.findUnique({
     where: { id: siteId },
-    select: { id: true, ownerId: true, published: true },
+    select: { id: true, ownerId: true, published: true, suspended: true },
   });
-  if (!site || !site.published) {
+  if (!site || !site.published || site.suspended) {
     return NextResponse.json({ ok: false }, { status: 404 });
   }
 

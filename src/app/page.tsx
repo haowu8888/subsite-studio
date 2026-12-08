@@ -27,7 +27,7 @@ export default async function HomePage() {
   }${port ? `:${port}` : ""}`;
 
   const showcaseSites = await prisma.site.findMany({
-    where: { published: true, showInExplore: true, accessPasswordHash: "" },
+    where: { published: true, suspended: false, showInExplore: true, accessPasswordHash: "" },
     orderBy: [{ views: "desc" }, { updatedAt: "desc" }],
     take: 6,
     include: {
@@ -38,7 +38,7 @@ export default async function HomePage() {
   });
 
   const [totalSites, totalUsers] = await Promise.all([
-    prisma.site.count({ where: { published: true } }),
+    prisma.site.count({ where: { published: true, suspended: false } }),
     prisma.user.count({ where: { status: "APPROVED" } }),
   ]);
 

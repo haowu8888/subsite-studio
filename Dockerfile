@@ -11,7 +11,7 @@ RUN apk add --no-cache openssl \
 FROM base AS deps
 ARG NPM_REGISTRY
 WORKDIR /app
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml .npmrc ./
 COPY prisma/schema.prisma ./prisma/schema.prisma
 RUN pnpm config set registry ${NPM_REGISTRY} \
   && pnpm install --frozen-lockfile \
@@ -30,7 +30,7 @@ FROM ${NODE_IMAGE} AS prisma-cli
 ARG NPM_REGISTRY
 RUN apk add --no-cache openssl \
   && mkdir -p /opt/prisma-cli \
-  && npm --prefix /opt/prisma-cli install --no-save --no-audit --no-fund --registry=${NPM_REGISTRY} prisma@6.6.0
+  && npm --prefix /opt/prisma-cli install --no-save --no-audit --no-fund --registry=${NPM_REGISTRY} prisma@6.19.3
 
 FROM ${NODE_IMAGE} AS runner
 RUN apk add --no-cache openssl \
@@ -45,6 +45,7 @@ ENV HOSTNAME=0.0.0.0
 
 COPY --from=prisma-cli /opt/prisma-cli /opt/prisma-cli
 COPY --from=builder /app/prisma/schema.prisma ./prisma/schema.prisma
+COPY --from=builder /app/prisma/migrations ./prisma/migrations
 COPY --from=builder /app/prisma/seed.mjs ./prisma/seed.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static

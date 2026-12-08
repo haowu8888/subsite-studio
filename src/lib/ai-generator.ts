@@ -1,3 +1,4 @@
+import { guardedPostJson } from "./guarded-fetch";
 import {
   getTemplateMeta,
   PaletteKey,
@@ -20,6 +21,8 @@ export interface AiGenerateInput {
   apiKey: string;
   baseUrl: string;
   model: string;
+  /** 用户自己填的接口地址需要禁止连到内网；平台默认模型由管理员配置，不限制 */
+  blockPrivate: boolean;
 }
 
 export interface AiGenerateResult {
@@ -96,14 +99,13 @@ export async function generateSiteByAi(
 4. 页面运行在无同源权限的沙盒 iframe 中，不能请求任何接口。联系 / 预约表单必须写成 <form data-subsite-lead>，包含 name="name"（称呼）、name="contact"（联系方式）、name="message"（留言，可选）三个字段和一个 type="submit" 按钮，不要为它写 submit 事件处理——平台会自动接管提交并把留言送进站长后台，成功或失败的提示也会自动显示在表单内。
 ${input.siteName ? `5. 网站品牌名称请使用：「${input.siteName}」。` : ""}`;
 
-    const resp = await fetch(endpoint, {
-      method: "POST",
+    const resp = await guardedPostJson(endpoint, {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
-      signal: AbortSignal.timeout(60000),
-      redirect: "error",
+      timeoutMs: 60000,
+      blockPrivate: input.blockPrivate,
       body: JSON.stringify({
         model,
         temperature: 0.7,
@@ -114,7 +116,7 @@ ${input.siteName ? `5. 网站品牌名称请使用：「${input.siteName}」。`
       }),
     });
 
-    const rawBody = await resp.text();
+    const rawBody = resp.text;
     if (!resp.ok) {
       let msg = rawBody.slice(0, 200);
       try {
@@ -206,14 +208,13 @@ JSON 结构定义：
 }
 请确保 items 至少生成 4 项、stats 至少 3 项、highlights 至少 2 项，所有文案地道专业、紧扣用户需求。`;
 
-  const resp = await fetch(endpoint, {
-    method: "POST",
+  const resp = await guardedPostJson(endpoint, {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
-    signal: AbortSignal.timeout(60000),
-      redirect: "error",
+    timeoutMs: 60000,
+    blockPrivate: input.blockPrivate,
     body: JSON.stringify({
       model,
       temperature: 0.7,
@@ -229,7 +230,7 @@ JSON 结构定义：
     }),
   });
 
-  const rawBody = await resp.text();
+  const rawBody = resp.text;
   if (!resp.ok) {
     let msg = rawBody.slice(0, 200);
     try {
