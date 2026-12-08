@@ -7,6 +7,7 @@ import {
   Compass,
   Cpu,
   Flag,
+  Globe2,
   Layers,
   LayoutDashboard,
   Loader2,
@@ -30,16 +31,20 @@ interface NavMenuItem {
   label: string;
   icon: LucideIcon;
   active: boolean;
+  // 管理员入口较多，2xl 以下只显示图标（普通入口 lg 以下只显示图标）
+  compact?: boolean;
 }
 
 function NavLinkInner({
   label,
   icon: Icon,
   active,
+  compact,
 }: {
   label: string;
   icon: LucideIcon;
   active: boolean;
+  compact?: boolean;
 }) {
   const { pending } = useLinkStatus();
   const highlighted = active || pending;
@@ -53,7 +58,7 @@ function NavLinkInner({
         />
       )}
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl transition ${
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl whitespace-nowrap transition ${
           highlighted
             ? "text-indigo-600 bg-indigo-50/90 font-semibold"
             : "text-slate-600 hover:text-indigo-600 hover:bg-slate-100/80"
@@ -64,7 +69,7 @@ function NavLinkInner({
         ) : (
           <Icon className="w-4 h-4" />
         )}
-        <span>{label}</span>
+        <span className={compact ? "hidden 2xl:inline" : "hidden lg:inline"}>{label}</span>
       </span>
     </>
   );
@@ -109,6 +114,9 @@ export function Navbar({ user }: NavbarProps) {
   const isAdminActive =
     pathname === "/dashboard/admin/users" ||
     pathname.startsWith("/dashboard/admin/users/");
+  const isSitesAdminActive =
+    pathname === "/dashboard/admin/sites" ||
+    pathname.startsWith("/dashboard/admin/sites/");
   const isReportsActive =
     pathname === "/dashboard/admin/reports" ||
     pathname.startsWith("/dashboard/admin/reports/");
@@ -143,12 +151,21 @@ export function Navbar({ user }: NavbarProps) {
                 {
                   href: "/dashboard/admin/users",
                   label: "账号审批",
+                  compact: true,
                   icon: ShieldCheck,
                   active: isAdminActive,
                 },
                 {
+                  href: "/dashboard/admin/sites",
+                  label: "站点管理",
+                  compact: true,
+                  icon: Globe2,
+                  active: isSitesAdminActive,
+                },
+                {
                   href: "/dashboard/admin/reports",
                   label: "举报处理",
+                  compact: true,
                   icon: Flag,
                   active: isReportsActive,
                 },
@@ -171,7 +188,7 @@ export function Navbar({ user }: NavbarProps) {
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition">
               <Layers className="w-5 h-5" />
             </div>
-            <div>
+            <div className="hidden min-[440px]:block whitespace-nowrap">
               <span className="font-extrabold text-lg tracking-tight text-slate-900">
                 灵站工坊
               </span>
@@ -189,18 +206,20 @@ export function Navbar({ user }: NavbarProps) {
                 onMouseEnter={() => router.prefetch(item.href)}
                 onFocus={() => router.prefetch(item.href)}
                 aria-current={item.active ? "page" : undefined}
+                title={item.label}
               >
                 <NavLinkInner
                   label={item.label}
                   icon={item.icon}
                   active={item.active}
+                  compact={item.compact}
                 />
               </Link>
             ))}
           </nav>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
           {user ? (
             <>
               {user.role === "ADMIN" && (
@@ -214,6 +233,16 @@ export function Navbar({ user }: NavbarProps) {
                     icon={ShieldCheck}
                     active={isAdminActive}
                   />
+                </Link>
+              )}
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/dashboard/admin/sites"
+                  title="站点管理"
+                  onMouseEnter={() => router.prefetch("/dashboard/admin/sites")}
+                  className="md:hidden"
+                >
+                  <MobileNavIconInner icon={Globe2} active={isSitesAdminActive} />
                 </Link>
               )}
               {user.role === "ADMIN" && (
@@ -236,16 +265,17 @@ export function Navbar({ user }: NavbarProps) {
               </Link>
               <Link
                 href="/dashboard/new"
+                title="新建子站"
                 onMouseEnter={() => router.prefetch("/dashboard/new")}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm whitespace-nowrap transition"
               >
                 <Plus className="w-4 h-4" />
-                <span>新建子站</span>
+                <span className="hidden sm:inline">新建子站</span>
               </Link>
               <Link
                 href="/dashboard"
                 onMouseEnter={() => router.prefetch("/dashboard")}
-                className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-sm font-medium transition"
+                className="hidden xl:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-sm font-medium transition"
               >
                 <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">
                   {user.name.slice(0, 1).toUpperCase()}
