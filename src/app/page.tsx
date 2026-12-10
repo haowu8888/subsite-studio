@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSiteUrls, resolvePlatformHost } from "@/lib/domain";
 import { getTemplateMeta } from "@/lib/templates";
+import { buildWebsiteJsonLd, getPlatformBaseUrl, serializeJsonLd } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { QuickClaimBar } from "@/components/home/QuickClaimBar";
 import {
@@ -41,9 +42,16 @@ export default async function HomePage() {
     prisma.site.count({ where: { published: true, suspended: false } }),
     prisma.user.count({ where: { status: "APPROVED" } }),
   ]);
+  const origin = getPlatformBaseUrl(currentHost);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd(buildWebsiteJsonLd(origin)),
+        }}
+      />
       <Navbar user={user} />
 
       {/* 首屏 Hero */}
@@ -250,7 +258,10 @@ export default async function HomePage() {
             <strong className="text-slate-800">灵站工坊 SubSite Studio</strong> —
             多租户动态子网站生成与托管平台
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/templates" className="hover:text-indigo-600">
+              模板方案库
+            </Link>
             <Link href="/explore" className="hover:text-indigo-600">
               站点广场
             </Link>

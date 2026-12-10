@@ -1,11 +1,29 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSiteUrls } from "@/lib/domain";
 import { getTemplateMeta } from "@/lib/templates";
+import { getPlatformBaseUrl, serializeJsonLd } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { Code2, Eye, Plus, Search, Users } from "lucide-react";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const origin = getPlatformBaseUrl((await headers()).get("host"));
+  return {
+    title: "公开子网站广场 — 探索社区精选案例",
+    description:
+      "浏览灵站工坊社区创作者使用 SaaS 模板、个人名片、AI 建站与自定义 HTML 打造的真实独立网站案例。",
+    alternates: { canonical: `${origin}/explore` },
+    openGraph: {
+      title: "公开子网站广场 — 灵站工坊",
+      description: "探索由社区动态生成的独立子站与行业模板作品，30 秒免费创建同款。",
+      url: `${origin}/explore`,
+      type: "website",
+    },
+  };
+}
 
 interface PageProps {
   searchParams: Promise<{ q?: string; mode?: string }>;
@@ -55,9 +73,22 @@ export default async function ExplorePage({ searchParams }: PageProps) {
     }),
   ]);
   const currentHost = hdrs.get("host") || "localhost:3000";
+  const origin = getPlatformBaseUrl(currentHost);
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: serializeJsonLd({
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            name: "灵站工坊公开子网站广场",
+            url: `${origin}/explore`,
+            numberOfItems: sites.length,
+          }),
+        }}
+      />
       <Navbar user={user} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-10">

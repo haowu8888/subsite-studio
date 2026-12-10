@@ -5,20 +5,24 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAiSummary } from "@/lib/ai-config";
 import { normalizeSlug } from "@/lib/domain";
+import { isValidTemplateKey } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { NewSiteWizard } from "@/components/dashboard/NewSiteWizard";
 
 interface PageProps {
-  searchParams: Promise<{ slug?: string; mode?: string }>;
+  searchParams: Promise<{ slug?: string; mode?: string; template?: string }>;
 }
 
 export default async function NewSitePage({ searchParams }: PageProps) {
   const sp = await searchParams;
   const user = await getCurrentUser();
   if (!user) {
-    const target = sp.slug
-      ? `/dashboard/new?slug=${encodeURIComponent(sp.slug)}`
-      : "/dashboard/new";
+    const query = new URLSearchParams();
+    if (sp.slug) query.set("slug", sp.slug);
+    if (sp.mode) query.set("mode", sp.mode);
+    if (sp.template) query.set("template", sp.template);
+    const qs = query.toString();
+    const target = qs ? `/dashboard/new?${qs}` : "/dashboard/new";
     redirect(`/login?next=${encodeURIComponent(target)}`);
   }
 
@@ -54,6 +58,9 @@ export default async function NewSitePage({ searchParams }: PageProps) {
             : sp.mode === "html"
             ? "HTML"
             : "TEMPLATE"
+        }
+        initialTemplate={
+          isValidTemplateKey(sp.template) ? sp.template : undefined
         }
         currentHost={currentHost}
         aiSummary={aiSummary}

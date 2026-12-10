@@ -28,6 +28,7 @@ interface NewSiteWizardProps {
   initialSlug: string;
   slugPreVerified?: boolean;
   initialTab: "TEMPLATE" | "AI" | "HTML";
+  initialTemplate?: TemplateKey;
   currentHost: string;
   aiSummary: {
     providerName: string;
@@ -46,6 +47,7 @@ export function NewSiteWizard({
   initialSlug,
   slugPreVerified = false,
   initialTab,
+  initialTemplate,
   currentHost,
   aiSummary,
 }: NewSiteWizardProps) {
@@ -61,7 +63,9 @@ export function NewSiteWizard({
   const isFirstRender = useRef(true);
 
   // 模板模式状态
-  const [templateKey, setTemplateKey] = useState<TemplateKey>("saas-landing");
+  const [templateKey, setTemplateKey] = useState<TemplateKey>(
+    initialTemplate || "saas-landing"
+  );
 
   // AI 模式状态
   const [aiPrompt, setAiPrompt] = useState("");

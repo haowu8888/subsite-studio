@@ -16,6 +16,12 @@ import { ViewTracker } from "@/components/site-renderer/ViewTracker";
 import { ReportSiteButton } from "@/components/site-renderer/ReportSiteButton";
 import { getPlatformOrigin, normalizeSlug } from "@/lib/domain";
 import { isSiteUnlocked, siteAccessCookieName } from "@/lib/site-access";
+import {
+  appendReferralParams,
+  buildSubsiteJsonLd,
+  getPlatformBaseUrl,
+  serializeJsonLd,
+} from "@/lib/seo";
 import { Ban, Lock } from "lucide-react";
 
 // generateMetadata 与页面共用同一次查询
@@ -42,10 +48,23 @@ export async function generateMetadata({
   }
 
   const hidden = !site.published || site.suspended || Boolean(site.accessPasswordHash);
+  const origin = getPlatformBaseUrl((await headers()).get("host"));
+  const title = `${site.favicon ? `${site.favicon} ` : ""}${site.name}`;
+  const description = hidden ? undefined : site.description || `${site.name} 官方网站`;
+
   return {
-    title: `${site.favicon ? `${site.favicon} ` : ""}${site.name}`,
-    description: hidden ? undefined : site.description || `${site.name} 官方网站`,
+    title,
+    description,
     robots: hidden ? { index: false, follow: false } : undefined,
+    alternates: hidden ? undefined : { canonical: `${origin}/s/${site.slug}` },
+    openGraph: hidden
+      ? undefined
+      : {
+          title,
+          description,
+          url: `${origin}/s/${site.slug}`,
+          type: "website",
+        },
   };
 }
 
@@ -137,9 +156,20 @@ export default async function SubSitePage({ params }: PageProps) {
 
   const theme = parseThemeConfig(site.themeConfig, site.templateKey);
   const content = parseContentConfig(site.contentConfig, site.templateKey);
+  const origin = getPlatformBaseUrl(hdrs.get("host"));
+  const isIndexable = site.published && !site.suspended && !site.accessPasswordHash;
+  const referralHomeUrl = appendReferralParams(platformHomeUrl, site.slug);
 
   return (
     <>
+      {isIndexable && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: serializeJsonLd(buildSubsiteJsonLd(origin, site)),
+          }}
+        />
+      )}
       {!site.published && isOwner && (
         <div className="bg-amber-500 text-slate-950 text-xs sm:text-sm font-semibold py-2 px-4 text-center flex items-center justify-center gap-3">
           <span>📝 草稿预览模式：当前子网站尚未公开上线，仅你本人可见</span>
@@ -167,7 +197,7 @@ export default async function SubSitePage({ params }: PageProps) {
         theme={theme}
         content={content}
         customHtml={site.customHtml}
-        platformHomeUrl={platformHomeUrl}
+        platformHomeUrl={referralHomeUrl}
       />
     </>
   );
