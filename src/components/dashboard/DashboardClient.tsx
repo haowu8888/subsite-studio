@@ -3,8 +3,9 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { getSiteUrls } from "@/lib/domain";
-import { getTemplateMeta } from "@/lib/templates";
+import { getTemplateMeta, parseThemeConfig, THEME_PALETTES } from "@/lib/templates";
 import {
+  ArrowUpDown,
   Check,
   Code2,
   Copy,
@@ -15,8 +16,11 @@ import {
   Files,
   Flag,
   Globe,
+  Globe2,
   Inbox,
   LayoutTemplate,
+  Loader2,
+  Lock,
   Plus,
   Power,
   Search,
@@ -33,9 +37,11 @@ interface SiteCardItem {
   favicon: string;
   mode: string;
   templateKey: string;
+  themeConfig?: string;
   published: boolean;
   suspended: boolean;
   showInExplore: boolean;
+  hasPassword?: boolean;
   views: number;
   leadsCount: number;
   unreadLeads: number;
@@ -74,6 +80,11 @@ export function DashboardClient({
   const [statusFilter, setStatusFilter] = useState<"ALL" | "LIVE" | "DRAFT">(
     "ALL"
   );
+  const [sortBy, setSortBy] = useState<"updated" | "views" | "leads">("updated");
+  const [feedback, setFeedback] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const totalViews = sites.reduce((acc, s) => acc + s.views, 0);
   const totalLeads = sites.reduce((acc, s) => acc + s.leadsCount, 0);
@@ -82,7 +93,7 @@ export function DashboardClient({
 
   const filteredSites = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return sites.filter((s) => {
+    const list = sites.filter((s) => {
       if (statusFilter === "LIVE" && !s.published) return false;
       if (statusFilter === "DRAFT" && s.published) return false;
       if (!q) return true;
@@ -92,7 +103,21 @@ export function DashboardClient({
         s.description.toLowerCase().includes(q)
       );
     });
-  }, [sites, searchQuery, statusFilter]);
+    if (sortBy === "views") {
+      return [...list].sort((a, b) => b.views - a.views);
+    }
+    if (sortBy === "leads") {
+      return [...list].sort(
+        (a, b) => b.unreadLeads - a.unreadLeads || b.leadsCount - a.leadsCount
+      );
+    }
+    return list;
+  }, [sites, searchQuery, statusFilter, sortBy]);
+
+  function showNotice(type: "ok" | "err", text: string) {
+    setFeedback({ type, text });
+    setTimeout(() => setFeedback(null), 3500);
+  }
 
   function copyUrl(key: string, url: string) {
     navigator.clipboard?.writeText(url);
@@ -108,13 +133,22 @@ export function DashboardClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ published: !site.published }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSites((prev) =>
           prev.map((s) =>
             s.id === site.id ? { ...s, published: !s.published } : s
           )
         );
+        showNotice(
+          "ok",
+          !site.published ? `「${site.name}」已公开上线` : `「${site.name}」已设为草稿`
+        );
+      } else {
+        showNotice("err", data.error || "切换发布状态失败");
       }
+    } catch {
+      showNotice("err", "网络异常，操作失败");
     } finally {
       setBusyId("");
     }
@@ -126,10 +160,14 @@ export function DashboardClient({
       const res = await fetch(`/api/sites/${siteId}/duplicate`, {
         method: "POST",
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.site) {
         window.location.href = `/dashboard/sites/${data.site.id}`;
+      } else {
+        showNotice("err", data.error || "克隆站点失败");
       }
+    } catch {
+      showNotice("err", "网络异常，克隆失败");
     } finally {
       setBusyId("");
     }
@@ -146,9 +184,15 @@ export function DashboardClient({
     setBusyId(site.id);
     try {
       const res = await fetch(`/api/sites/${site.id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSites((prev) => prev.filter((s) => s.id !== site.id));
+        showNotice("ok", `已删除站点「${site.name}」`);
+      } else {
+        showNotice("err", data.error || "删除站点失败");
       }
+    } catch {
+      showNotice("err", "网络异常，删除失败");
     } finally {
       setBusyId("");
     }
@@ -230,6 +274,18 @@ export function DashboardClient({
       </div>
 
       {/* 数据概览卡片 */}
+      {feedback && (
+        <div
+          className={`mb-5 p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold ${
+            feedback.type === "ok"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-rose-50 border-rose-200 text-rose-700"
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
           <div className="text-xs font-medium text-slate-500 flex items-center justify-between">
@@ -291,27 +347,45 @@ export function DashboardClient({
             />
           </div>
 
-          <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200 text-xs font-semibold self-start sm:self-auto">
-            {(
-              [
-                ["ALL", `全部 (${sites.length})`],
-                ["LIVE", `已上线 (${publishedCount})`],
-                ["DRAFT", `草稿 (${sites.length - publishedCount})`],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setStatusFilter(key)}
-                className={`px-3.5 py-1.5 rounded-lg transition ${
-                  statusFilter === key
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-600">
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+              <select
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(e.target.value as "updated" | "views" | "leads")
+                }
+                aria-label="排序方式"
+                className="bg-transparent outline-none font-semibold text-slate-700 cursor-pointer"
               >
-                {label}
-              </button>
-            ))}
+                <option value="updated">最近更新</option>
+                <option value="views">浏览最多</option>
+                <option value="leads">留言最多</option>
+              </select>
+            </div>
+
+            <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200 text-xs font-semibold">
+              {(
+                [
+                  ["ALL", `全部 (${sites.length})`],
+                  ["LIVE", `已上线 (${publishedCount})`],
+                  ["DRAFT", `草稿 (${sites.length - publishedCount})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setStatusFilter(key)}
+                  className={`px-3.5 py-1.5 rounded-lg transition ${
+                    statusFilter === key
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -345,13 +419,23 @@ export function DashboardClient({
           {filteredSites.map((site) => {
             const urls = getSiteUrls(site.slug, currentHost);
             const tpl = getTemplateMeta(site.templateKey);
+            const theme = parseThemeConfig(site.themeConfig, site.templateKey);
+            const palette = THEME_PALETTES[theme.palette] || THEME_PALETTES.indigo;
             const isBusy = busyId === site.id;
 
             return (
               <div
                 key={site.id}
-                className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between"
+                className="bg-white border border-slate-200/90 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between"
               >
+                <div
+                  className={`h-1 w-full bg-gradient-to-r ${
+                    site.mode === "CUSTOM_HTML"
+                      ? "from-violet-500 to-indigo-500"
+                      : `${palette.gradientFrom} ${palette.gradientTo}`
+                  }`}
+                />
+                <div className="p-6 flex-1 flex flex-col justify-between">
                 <div>
                   {/* 头部信息 */}
                   <div className="flex items-start justify-between gap-3 mb-4">
@@ -373,6 +457,22 @@ export function DashboardClient({
                           >
                             {site.published ? "● 已上线" : "○ 草稿"}
                           </span>
+                          {site.hasPassword && (
+                            <span
+                              title="已开启访问密码"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200"
+                            >
+                              <Lock className="w-3 h-3" /> 加密
+                            </span>
+                          )}
+                          {site.showInExplore && site.published && !site.hasPassword && !site.suspended && (
+                            <span
+                              title="展示在平台公开站点广场"
+                              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/80"
+                            >
+                              <Globe2 className="w-3 h-3" /> 广场可见
+                            </span>
+                          )}
                           {site.suspended && (
                             <span
                               title="站点已被平台管理员下线，访客无法访问，如有疑问请联系管理员"
@@ -399,13 +499,14 @@ export function DashboardClient({
                     <div className="flex items-center gap-3 text-xs text-slate-500 shrink-0">
                       <span
                         title="累计浏览量"
-                        className="inline-flex items-center gap-1"
+                        className="inline-flex items-center gap-1 tabular-nums"
                       >
                         <Eye className="w-3.5 h-3.5" /> {site.views}
                       </span>
-                      <span
-                        title="收到留言数"
-                        className="inline-flex items-center gap-1"
+                      <Link
+                        href={`/dashboard/sites/${site.id}?tab=LEADS`}
+                        title="查看数据与访客留言"
+                        className="inline-flex items-center gap-1 hover:text-indigo-600 transition tabular-nums"
                       >
                         <Inbox className="w-3.5 h-3.5" /> {site.leadsCount}
                         {site.unreadLeads > 0 && (
@@ -413,7 +514,7 @@ export function DashboardClient({
                             {site.unreadLeads} 新
                           </span>
                         )}
-                      </span>
+                      </Link>
                     </div>
                   </div>
 
@@ -536,7 +637,11 @@ export function DashboardClient({
                       title="克隆副本"
                       className="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition disabled:opacity-50"
                     >
-                      <Files className="w-3.5 h-3.5" />
+                      {isBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Files className="w-3.5 h-3.5" />
+                      )}
                     </button>
 
                     <button
@@ -549,6 +654,7 @@ export function DashboardClient({
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                </div>
                 </div>
               </div>
             );

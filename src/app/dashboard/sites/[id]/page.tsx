@@ -11,17 +11,24 @@ import {
   TemplateKey,
 } from "@/lib/templates";
 
+import type { EditorTab } from "@/components/editor/types";
+
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }
 
-export default async function SiteEditorPage({ params }: PageProps) {
+const VALID_TABS: EditorTab[] = ["CONTENT", "AI", "THEME", "LEADS"];
+
+export default async function SiteEditorPage({ params, searchParams }: PageProps) {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login?next=/dashboard");
   }
 
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const rawTab = (sp.tab || "").toUpperCase() as EditorTab;
+  const initialTab: EditorTab = VALID_TABS.includes(rawTab) ? rawTab : "CONTENT";
   const [site, aiSummary] = await Promise.all([
     prisma.site.findUnique({
       where: { id },
@@ -73,6 +80,7 @@ export default async function SiteEditorPage({ params }: PageProps) {
       initialSite={initialData}
       currentHost={currentHost}
       aiSummary={aiSummary}
+      initialTab={initialTab}
     />
   );
 }

@@ -10,6 +10,7 @@ import {
   Globe2,
   Layers,
   LayoutDashboard,
+  LayoutTemplate,
   Loader2,
   LogOut,
   Plus,
@@ -108,6 +109,8 @@ export function Navbar({ user }: NavbarProps) {
 
   const isExploreActive =
     pathname === "/explore" || pathname.startsWith("/explore/");
+  const isTemplatesActive =
+    pathname === "/templates" || pathname.startsWith("/templates/");
   const isSettingsActive =
     pathname === "/dashboard/settings" ||
     pathname.startsWith("/dashboard/settings/");
@@ -131,6 +134,12 @@ export function Navbar({ user }: NavbarProps) {
       label: "站点广场",
       icon: Compass,
       active: isExploreActive,
+    },
+    {
+      href: "/templates",
+      label: "模板库",
+      icon: LayoutTemplate,
+      active: isTemplatesActive,
     },
     ...(user
       ? [
@@ -220,6 +229,22 @@ export function Navbar({ user }: NavbarProps) {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <Link
+            href="/explore"
+            title="站点广场"
+            onMouseEnter={() => router.prefetch("/explore")}
+            className="md:hidden"
+          >
+            <MobileNavIconInner icon={Compass} active={isExploreActive} />
+          </Link>
+          <Link
+            href="/templates"
+            title="模板库"
+            onMouseEnter={() => router.prefetch("/templates")}
+            className="md:hidden"
+          >
+            <MobileNavIconInner icon={LayoutTemplate} active={isTemplatesActive} />
+          </Link>
           {user ? (
             <>
               {user.role === "ADMIN" && (

@@ -1,7 +1,7 @@
 "use client";
 
 import type { SiteContentConfig } from "@/lib/templates";
-import { Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import type { SetContentFn } from "./types";
 
 interface ContentHighlightsSectionProps {
@@ -14,6 +14,14 @@ export function ContentHighlightsSection({
   content,
   setContent,
 }: ContentHighlightsSectionProps) {
+  function moveHighlight(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= content.highlights.length) return;
+    const next = [...content.highlights];
+    [next[index], next[target]] = [next[target], next[index]];
+    setContent({ ...content, highlights: next });
+  }
+
   return (
     <div className="space-y-3 pt-4 border-t border-slate-100">
       <div className="flex items-center justify-between">
@@ -71,6 +79,24 @@ export function ContentHighlightsSection({
             />
             <button
               type="button"
+              disabled={idx === 0}
+              onClick={() => moveHighlight(idx, -1)}
+              title="上移"
+              className="p-1 text-slate-400 hover:text-indigo-600 disabled:opacity-30"
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={idx === content.highlights.length - 1}
+              onClick={() => moveHighlight(idx, 1)}
+              title="下移"
+              className="p-1 text-slate-400 hover:text-indigo-600 disabled:opacity-30"
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
               onClick={() =>
                 setContent({
                   ...content,
@@ -79,6 +105,7 @@ export function ContentHighlightsSection({
                   ),
                 })
               }
+              title="删除"
               className="p-1 text-slate-400 hover:text-rose-600"
             >
               <Trash2 className="w-3.5 h-3.5" />

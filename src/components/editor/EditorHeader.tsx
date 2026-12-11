@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { SiteMode } from "@/lib/templates";
 import {
@@ -13,6 +14,12 @@ import {
   Smartphone,
 } from "lucide-react";
 import type { PreviewViewport } from "./types";
+
+const QUICK_EMOJIS = [
+  "🚀", "✨", "⚡", "🎨", "💻", "🌿",
+  "☕", "🛍️", "🔥", "🎯", "📱", "🎵",
+  "📸", "🧩", "🏡", "🐾", "💎", "📚",
+];
 
 interface EditorHeaderProps {
   favicon: string;
@@ -48,6 +55,20 @@ export function EditorHeader({
   onSave,
   onOpenShare,
 }: EditorHeaderProps) {
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!emojiOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setEmojiOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [emojiOpen]);
+
   return (
     <header className="h-15 shrink-0 bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-3 z-30">
       <div className="flex items-center gap-2.5 min-w-0">
@@ -59,14 +80,51 @@ export function EditorHeader({
           <ArrowLeft className="w-4 h-4" />
         </Link>
 
-        <input
-          type="text"
-          value={favicon}
-          onChange={(e) => setFavicon(e.target.value)}
-          maxLength={4}
-          title="站点图标 Emoji"
-          className="w-9 h-9 text-center text-lg rounded-xl border border-slate-200 bg-slate-50 focus:border-indigo-500 outline-none"
-        />
+        <div className="relative" ref={pickerRef}>
+          <button
+            type="button"
+            onClick={() => setEmojiOpen((v) => !v)}
+            title="点击选择站点图标 Emoji"
+            className="w-9 h-9 text-center text-lg rounded-xl border border-slate-200 bg-slate-50 hover:border-indigo-400 hover:bg-indigo-50/40 transition flex items-center justify-center"
+          >
+            {favicon || "🚀"}
+          </button>
+
+          {emojiOpen && (
+            <div className="absolute left-0 top-11 z-50 w-60 p-3 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-500">
+                  快捷图标 / 自定义
+                </span>
+                <input
+                  type="text"
+                  value={favicon}
+                  onChange={(e) => setFavicon(e.target.value)}
+                  maxLength={4}
+                  placeholder="Emoji"
+                  className="w-14 text-center text-sm py-0.5 rounded-lg border border-slate-200 bg-slate-50 outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="grid grid-cols-6 gap-1">
+                {QUICK_EMOJIS.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => {
+                      setFavicon(em);
+                      setEmojiOpen(false);
+                    }}
+                    className={`h-8 rounded-lg text-base flex items-center justify-center hover:bg-indigo-50 transition ${
+                      favicon === em ? "bg-indigo-100 ring-1 ring-indigo-300" : ""
+                    }`}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="min-w-0">
           <div className="flex items-center gap-2">

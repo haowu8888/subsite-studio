@@ -93,8 +93,15 @@ export function SubSiteRenderer({
   // 针对个人名片 Link-in-Bio 模板采用专属居中竖向卡片视觉布局
   if (templateKey === "creator-bio") {
     return (
-      <div className={`min-h-screen ${pageBg} py-10 px-4 sm:px-6`}>
-        <div className="max-w-xl mx-auto space-y-6">
+      <div className={`relative overflow-hidden min-h-screen ${pageBg} py-10 px-4 sm:px-6`}>
+        <div className="absolute inset-x-0 -top-32 pointer-events-none flex justify-center">
+          <div
+            className={`w-[36rem] h-64 rounded-full blur-3xl bg-gradient-to-r ${palette.gradientFrom} ${palette.gradientTo} ${
+              theme.darkMode ? "opacity-15" : "opacity-20"
+            }`}
+          />
+        </div>
+        <div className="relative max-w-xl mx-auto space-y-6">
           {content.announcement && (
             <div
               className={`text-center text-xs font-medium px-4 py-2 border ${surfaceBg} ${roundedBtn}`}
@@ -228,9 +235,12 @@ export function SubSiteRenderer({
             </p>
             <div className={`flex flex-wrap gap-3 text-xs mb-5 ${mutedText}`}>
               {content.contactEmail && (
-                <span className="inline-flex items-center gap-1">
+                <a
+                  href={`mailto:${content.contactEmail}`}
+                  className="inline-flex items-center gap-1 hover:underline"
+                >
                   <Mail className="w-3.5 h-3.5" /> {content.contactEmail}
-                </span>
+                </a>
               )}
               {content.contactWechat && (
                 <span className="inline-flex items-center gap-1">
@@ -313,11 +323,35 @@ export function SubSiteRenderer({
             {content.primaryCtaText}
           </a>
         </div>
+        {content.navLinks.length > 0 && (
+          <nav
+            className={`md:hidden flex items-center gap-4 px-4 py-2 text-xs font-medium overflow-x-auto border-t ${
+              theme.darkMode ? "border-zinc-800/80 text-zinc-400" : "border-slate-200/70 text-slate-600"
+            }`}
+          >
+            {content.navLinks.map((nav, idx) => (
+              <a
+                key={idx}
+                href={nav.href}
+                className="whitespace-nowrap hover:opacity-100 transition"
+              >
+                {nav.label}
+              </a>
+            ))}
+          </nav>
+        )}
       </header>
 
       {/* Hero 头图区 */}
       <section className="relative overflow-hidden py-16 sm:py-24 px-4 sm:px-6">
-        <div className="max-w-5xl mx-auto text-center">
+        <div className="absolute inset-x-0 -top-28 -z-0 pointer-events-none flex justify-center">
+          <div
+            className={`w-[54rem] h-72 rounded-full blur-3xl bg-gradient-to-tr ${palette.gradientFrom} ${palette.gradientTo} ${
+              theme.darkMode ? "opacity-15" : "opacity-20"
+            }`}
+          />
+        </div>
+        <div className="relative z-10 max-w-5xl mx-auto text-center">
           {content.badgeText && (
             <span
               className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 mb-6 border ${
@@ -541,10 +575,13 @@ export function SubSiteRenderer({
 
                 <div className={`space-y-2.5 pt-2 text-sm ${mutedText}`}>
                   {content.contactEmail && (
-                    <div className="flex items-center gap-2.5">
+                    <a
+                      href={`mailto:${content.contactEmail}`}
+                      className="flex items-center gap-2.5 hover:underline"
+                    >
                       <Mail className="w-4 h-4 shrink-0" />
                       <span>{content.contactEmail}</span>
-                    </div>
+                    </a>
                   )}
                   {content.contactWechat && (
                     <div className="flex items-center gap-2.5">

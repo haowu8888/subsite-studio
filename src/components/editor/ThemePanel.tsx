@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { normalizeSlug } from "@/lib/domain";
 import { PaletteKey, THEME_PALETTES, ThemeConfig } from "@/lib/templates";
+import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { AccessPasswordCard } from "./AccessPasswordCard";
 import type { NotifyFn, SiteUrls } from "./types";
 
@@ -19,6 +22,42 @@ interface ThemePanelProps {
   notify: NotifyFn;
 }
 
+function ToggleRow({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <div className="font-semibold text-slate-700">{label}</div>
+        {hint && <div className="text-[11px] text-slate-400">{hint}</div>}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+          checked ? "bg-indigo-600" : "bg-slate-200"
+        }`}
+      >
+        <span
+          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition duration-200 ${
+            checked ? "translate-x-4" : "translate-x-0"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
 // TAB 3: 主题配色、域名后缀与站点设置
 export function ThemePanel({
   siteId,
@@ -34,6 +73,49 @@ export function ThemePanel({
   urls,
   notify,
 }: ThemePanelProps) {
+  const [slugCheck, setSlugCheck] = useState<{
+    checking: boolean;
+    available: boolean;
+    reason: string | null;
+  }>({ checking: false, available: true, reason: null });
+
+  useEffect(() => {
+    const clean = normalizeSlug(slug);
+    if (!clean || clean.length < 2) {
+      setSlugCheck({
+        checking: false,
+        available: false,
+        reason: "子网站标识至少需要 2 个字母或数字",
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    setSlugCheck((prev) => ({ ...prev, checking: true }));
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/sites/check-slug?slug=${encodeURIComponent(clean)}&excludeId=${encodeURIComponent(siteId)}`,
+          { signal: controller.signal }
+        );
+        const data = await res.json();
+        setSlugCheck({
+          checking: false,
+          available: Boolean(data.available),
+          reason: data.reason || null,
+        });
+      } catch {
+        setSlugCheck({ checking: false, available: true, reason: null });
+      }
+    }, 240);
+
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [slug, siteId]);
+
   return (
     <div className="space-y-6">
       {/* 配色方案 */}
@@ -68,60 +150,30 @@ export function ThemePanel({
       </div>
 
       {/* 圆角与暗黑开关 */}
-      <div className="space-y-3 pt-4 border-t border-slate-100 text-xs">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-slate-700">
-            深色背景模式 (Dark Mode)
-          </span>
-          <input
-            type="checkbox"
-            checked={theme.darkMode}
-            onChange={(e) =>
-              setTheme({ ...theme, darkMode: e.target.checked })
-            }
-            className="w-4 h-4 accent-indigo-600"
-          />
-        </div>
+      <div className="space-y-3.5 pt-4 border-t border-slate-100 text-xs">
+        <ToggleRow
+          label="深色背景模式 (Dark Mode)"
+          checked={theme.darkMode}
+          onChange={(checked) => setTheme({ ...theme, darkMode: checked })}
+        />
 
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-slate-700">
-            开启子站访客留言收集表单
-          </span>
-          <input
-            type="checkbox"
-            checked={theme.enableLeadForm}
-            onChange={(e) =>
-              setTheme({ ...theme, enableLeadForm: e.target.checked })
-            }
-            className="w-4 h-4 accent-indigo-600"
-          />
-        </div>
+        <ToggleRow
+          label="开启子站访客留言收集表单"
+          checked={theme.enableLeadForm}
+          onChange={(checked) => setTheme({ ...theme, enableLeadForm: checked })}
+        />
 
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-slate-700">
-            展示在平台公开「站点广场」
-          </span>
-          <input
-            type="checkbox"
-            checked={showInExplore}
-            onChange={(e) => setShowInExplore(e.target.checked)}
-            className="w-4 h-4 accent-indigo-600"
-          />
-        </div>
+        <ToggleRow
+          label="展示在平台公开「站点广场」"
+          checked={showInExplore}
+          onChange={setShowInExplore}
+        />
 
-        <div className="flex items-center justify-between">
-          <span className="font-semibold text-slate-700">
-            显示底部「由灵站工坊驱动」角标
-          </span>
-          <input
-            type="checkbox"
-            checked={theme.showPoweredBy}
-            onChange={(e) =>
-              setTheme({ ...theme, showPoweredBy: e.target.checked })
-            }
-            className="w-4 h-4 accent-indigo-600"
-          />
-        </div>
+        <ToggleRow
+          label="显示底部「由灵站工坊驱动」角标"
+          checked={theme.showPoweredBy}
+          onChange={(checked) => setTheme({ ...theme, showPoweredBy: checked })}
+        />
 
         <div className="pt-1">
           <span className="block font-semibold text-slate-700 mb-2">
@@ -141,10 +193,10 @@ export function ThemePanel({
                 onClick={() =>
                   setTheme({ ...theme, roundedStyle: val })
                 }
-                className={`py-2 rounded-xl border font-medium ${
+                className={`py-2 rounded-xl border font-medium transition ${
                   theme.roundedStyle === val
                     ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                    : "border-slate-200 text-slate-600"
+                    : "border-slate-200 text-slate-600 hover:border-slate-300"
                 }`}
               >
                 {label}
@@ -163,16 +215,31 @@ export function ThemePanel({
           <label className="block text-xs font-medium text-slate-600 mb-1">
             专属二级域名 / 路径标识 (slug)
           </label>
-          <input
-            type="text"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value.toLowerCase())}
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs"
-          />
-          <p className="text-[11px] text-slate-400 mt-1 font-mono">
-            保存后可通过 {urls.subdomainDisplay} 或{" "}
-            {urls.subpathDisplay} 访问
-          </p>
+          <div className="relative">
+            <input
+              type="text"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value.toLowerCase())}
+              className="w-full px-3 py-2 pr-9 rounded-xl border border-slate-300 font-mono text-xs focus:border-indigo-500 outline-none"
+            />
+            <div className="absolute right-2.5 top-2">
+              {slugCheck.checking ? (
+                <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
+              ) : slugCheck.available ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+              ) : (
+                <XCircle className="w-4 h-4 text-rose-500" />
+              )}
+            </div>
+          </div>
+          {slugCheck.reason ? (
+            <p className="text-[11px] text-rose-600 mt-1">{slugCheck.reason}</p>
+          ) : (
+            <p className="text-[11px] text-slate-400 mt-1 font-mono">
+              保存后可通过 {urls.subdomainDisplay} 或{" "}
+              {urls.subpathDisplay} 访问
+            </p>
+          )}
         </div>
 
         <div>
@@ -183,7 +250,7 @@ export function ThemePanel({
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-indigo-500 outline-none"
           />
         </div>
       </div>

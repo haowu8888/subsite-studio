@@ -38,12 +38,14 @@ interface SiteEditorClientProps {
     providerName: string;
     model: string;
   } | null;
+  initialTab?: EditorTab;
 }
 
 export function SiteEditorClient({
   initialSite,
   currentHost,
   aiSummary,
+  initialTab = "CONTENT",
 }: SiteEditorClientProps) {
   const [name, setName] = useState(initialSite.name);
   const [slug, setSlug] = useState(initialSite.slug);
@@ -80,7 +82,7 @@ export function SiteEditorClient({
   });
 
   // 工作台左侧面板 Tab 与预览尺寸
-  const [activeTab, setActiveTab] = useState<EditorTab>("CONTENT");
+  const [activeTab, setActiveTab] = useState<EditorTab>(initialTab);
   const [viewport, setViewport] = useState<PreviewViewport>("DESKTOP");
   const [mobilePane, setMobilePane] = useState<MobilePane>("EDIT");
 
@@ -363,8 +365,10 @@ export function SiteEditorClient({
         open={shareOpen}
         onClose={() => setShareOpen(false)}
         name={name}
+        description={description}
         urls={urls}
         published={published}
+        hasPassword={initialSite.hasPassword}
         onPublish={() => handleSave(true)}
       />
     </div>

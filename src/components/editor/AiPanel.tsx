@@ -11,6 +11,13 @@ import {
 } from "lucide-react";
 import type { AiSummary } from "./types";
 
+const AI_QUICK_SUGGESTIONS = [
+  "升级为极简暗黑科技风，文案更有产品力",
+  "改成温馨手绘/咖啡小店风格，增加 4 款推荐套餐",
+  "突出高转化 SaaS 落地页结构与客户好评案例",
+  "做成独立设计师/开发者暗色质感个人主页",
+];
+
 interface AiPanelProps {
   siteId: string;
   aiSummary: AiSummary | null;
@@ -95,6 +102,20 @@ export function AiPanel({
           placeholder="例如：帮我改成一家露营装备租赁俱乐部的官网，森林绿自然风格，展示4款热门帐篷套餐与周末活动..."
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs leading-relaxed outline-none focus:border-indigo-500"
         />
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {AI_QUICK_SUGGESTIONS.map((tip) => (
+            <button
+              key={tip}
+              type="button"
+              onClick={() =>
+                setAiPrompt(aiPrompt.trim() ? `${aiPrompt.trim()}；${tip}` : tip)
+              }
+              className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 hover:border-violet-300 hover:bg-violet-50/70 text-slate-600 hover:text-violet-700 transition text-left"
+            >
+              + {tip}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="space-y-1.5">

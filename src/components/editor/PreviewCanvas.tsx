@@ -44,7 +44,7 @@ export function PreviewCanvas({
 }: PreviewCanvasProps) {
   return (
     <section
-      className={`flex-1 bg-slate-200/70 overflow-y-auto p-0 sm:p-6 flex justify-center items-start ${
+      className={`flex-1 bg-slate-200/70 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:18px_18px] overflow-y-auto p-0 sm:p-6 flex justify-center items-start ${
         mobilePane === "EDIT" ? "hidden lg:flex" : "flex"
       }`}
     >
@@ -66,6 +66,9 @@ export function PreviewCanvas({
             {urls.subdomainUrl}
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
+            <span className="hidden xl:inline-block px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500">
+              {viewport === "MOBILE" ? "390px" : "Desktop"}
+            </span>
             <button
               type="button"
               onClick={onReload}

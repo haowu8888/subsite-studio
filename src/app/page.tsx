@@ -2,20 +2,18 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getSiteUrls, resolvePlatformHost } from "@/lib/domain";
-import { getTemplateMeta } from "@/lib/templates";
+import { resolvePlatformHost } from "@/lib/domain";
 import { buildWebsiteJsonLd, getPlatformBaseUrl, serializeJsonLd } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
+import { SiteFooter } from "@/components/SiteFooter";
+import { PublicSiteCard } from "@/components/PublicSiteCard";
 import { QuickClaimBar } from "@/components/home/QuickClaimBar";
 import {
   ArrowUpRight,
-  Code2,
-  Eye,
   Globe2,
   LayoutTemplate,
   ShieldCheck,
   Sparkles,
-  Users,
 } from "lucide-react";
 
 export default async function HomePage() {
@@ -31,7 +29,16 @@ export default async function HomePage() {
     where: { published: true, suspended: false, showInExplore: true, accessPasswordHash: "" },
     orderBy: [{ views: "desc" }, { updatedAt: "desc" }],
     take: 6,
-    include: {
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      description: true,
+      favicon: true,
+      mode: true,
+      templateKey: true,
+      themeConfig: true,
+      views: true,
       owner: {
         select: { name: true },
       },
@@ -103,8 +110,8 @@ export default async function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200/80">
-              <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center mb-4">
+            <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200/80 hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-500 text-white flex items-center justify-center mb-4 shadow-sm">
                 <LayoutTemplate className="w-5 h-5" />
               </div>
               <h3 className="font-bold text-lg text-slate-900 mb-2">
@@ -115,8 +122,8 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200/80">
-              <div className="w-11 h-11 rounded-2xl bg-violet-600 text-white flex items-center justify-center mb-4">
+            <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200/80 hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-violet-600 to-purple-500 text-white flex items-center justify-center mb-4 shadow-sm">
                 <Sparkles className="w-5 h-5" />
               </div>
               <h3 className="font-bold text-lg text-slate-900 mb-2">
@@ -127,8 +134,8 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200/80">
-              <div className="w-11 h-11 rounded-2xl bg-sky-600 text-white flex items-center justify-center mb-4">
+            <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200/80 hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-600 to-cyan-500 text-white flex items-center justify-center mb-4 shadow-sm">
                 <Globe2 className="w-5 h-5" />
               </div>
               <h3 className="font-bold text-lg text-slate-900 mb-2">
@@ -139,8 +146,8 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200/80">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mb-4">
+            <div className="p-6 rounded-3xl bg-slate-50 border border-slate-200/80 hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center mb-4 shadow-sm">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <h3 className="font-bold text-lg text-slate-900 mb-2">
@@ -184,96 +191,21 @@ export default async function HomePage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {showcaseSites.map((site) => {
-                const urls = getSiteUrls(site.slug, currentHost);
-                const tpl = getTemplateMeta(site.templateKey);
-                return (
-                  <div
-                    key={site.id}
-                    className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-4">
-                        <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-2xl">
-                          {site.favicon || "🚀"}
-                        </div>
-                        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                          {site.mode === "CUSTOM_HTML" ? (
-                            <span className="inline-flex items-center gap-1 text-violet-600">
-                              <Code2 className="w-3 h-3" /> 自定义 HTML
-                            </span>
-                          ) : (
-                            tpl.name
-                          )}
-                        </span>
-                      </div>
-
-                      <h3 className="font-bold text-lg text-slate-900">
-                        {site.name}
-                      </h3>
-                      <p className="text-xs text-slate-500 mt-1.5 line-clamp-2 min-h-[32px]">
-                        {site.description}
-                      </p>
-
-                      <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
-                        <span className="inline-flex items-center gap-1">
-                          <Users className="w-3.5 h-3.5" /> {site.owner.name}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Eye className="w-3.5 h-3.5" /> {site.views} 次浏览
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-2 gap-2">
-                      <a
-                        href={urls.subdomainUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold text-center truncate transition"
-                      >
-                        🌐 子域名访问
-                      </a>
-                      <a
-                        href={urls.subpathUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold text-center truncate transition"
-                      >
-                        🔗 子路径访问
-                      </a>
-                    </div>
-                  </div>
-                );
-              })}
+              {showcaseSites.map((site) => (
+                <PublicSiteCard
+                  key={site.id}
+                  site={site}
+                  currentHost={currentHost}
+                  showSubdomain={false}
+                />
+              ))}
             </div>
           )}
         </div>
       </section>
 
       {/* 页脚 */}
-      <footer className="mt-auto border-t border-slate-200 bg-white py-8 px-4 sm:px-6 text-xs sm:text-sm text-slate-500">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div>
-            <strong className="text-slate-800">灵站工坊 SubSite Studio</strong> —
-            多租户动态子网站生成与托管平台
-          </div>
-          <div className="flex flex-wrap items-center gap-6">
-            <Link href="/templates" className="hover:text-indigo-600">
-              模板方案库
-            </Link>
-            <Link href="/explore" className="hover:text-indigo-600">
-              站点广场
-            </Link>
-            <Link href="/dashboard" className="hover:text-indigo-600">
-              创作者控制台
-            </Link>
-            <Link href="/login" className="hover:text-indigo-600">
-              登录 / 注册
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

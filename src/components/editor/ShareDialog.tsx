@@ -1,28 +1,41 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Copy, ExternalLink, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, Copy, ExternalLink, Lock, Share2, X } from "lucide-react";
 import type { SiteUrls } from "./types";
 
 interface ShareDialogProps {
   open: boolean;
   onClose: () => void;
   name: string;
+  description?: string;
   urls: SiteUrls;
   published: boolean;
+  hasPassword?: boolean;
   onPublish: () => void;
 }
 
-// 分享与双地址弹窗（始终挂载，copiedKey 状态在弹窗关闭后保留，与原行为一致）
+// 分享与双地址弹窗
 export function ShareDialog({
   open,
   onClose,
   name,
+  description = "",
   urls,
   published,
+  hasPassword = false,
   onPublish,
 }: ShareDialogProps) {
   const [copiedKey, setCopiedKey] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   function copyLink(key: string, text: string) {
     navigator.clipboard?.writeText(text);
@@ -32,9 +45,19 @@ export function ShareDialog({
 
   if (!open) return null;
 
+  const shareText = `✨ 欢迎访问「${name}」${
+    description ? `\n${description}` : ""
+  }\n🌐 专属地址：${urls.subdomainUrl}\n🔗 备用地址：${urls.subpathUrl}`;
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200">
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-xl font-bold text-slate-900">
             🎉 把「{name}」发给别人使用
@@ -66,7 +89,7 @@ export function ShareDialog({
               <button
                 type="button"
                 onClick={() => copyLink("modal-sub", urls.subdomainUrl)}
-                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0"
               >
                 {copiedKey === "modal-sub" ? (
                   <Check className="w-3.5 h-3.5" />
@@ -99,7 +122,7 @@ export function ShareDialog({
               <button
                 type="button"
                 onClick={() => copyLink("modal-path", urls.subpathUrl)}
-                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1"
+                className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0"
               >
                 {copiedKey === "modal-path" ? (
                   <Check className="w-3.5 h-3.5" />
@@ -118,14 +141,41 @@ export function ShareDialog({
               </a>
             </div>
           </div>
+
+          {/* 一键复制推广文案 */}
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/90 bg-white">
+            <div className="text-xs text-slate-600">
+              <div className="font-semibold text-slate-800">一键复制群聊/朋友圈推荐文案</div>
+              <div className="text-[11px] text-slate-400">包含站点名称、简介与双访问地址</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => copyLink("modal-copywriting", shareText)}
+              className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition"
+            >
+              {copiedKey === "modal-copywriting" ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5" />
+              )}
+              <span>{copiedKey === "modal-copywriting" ? "文案已复制" : "复制分享文案"}</span>
+            </button>
+          </div>
         </div>
 
         <p className="mt-4 text-[11px] text-slate-400 leading-relaxed">
           💡 本地调试提示：若开启了系统代理工具（如 Clash），请确保 <code className="font-mono">*.localhost</code> 已加入代理绕过列表，或直接点击方式二子路径访问。
         </p>
 
+        {hasPassword && (
+          <div className="mt-3 p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 text-xs flex items-center gap-2">
+            <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>该站点已开启访问密码保护，访客需输入密码才可浏览内容。</span>
+          </div>
+        )}
+
         {!published && (
-          <div className="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between">
+          <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center justify-between">
             <span>⚠️ 当前为草稿状态，外部访客暂不可见</span>
             <button
               type="button"
