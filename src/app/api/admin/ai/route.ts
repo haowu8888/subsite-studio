@@ -3,10 +3,9 @@ import { requireAdminUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { maskApiKey } from "@/lib/ai-generator";
 import {
-  DEFAULT_PLATFORM_AI_POINTS,
   getPlatformAiAdminState,
+  getPlatformAiPointCost,
   getPlatformDbConfig,
-  parsePlatformAiPoints,
   validateAiConfigInput,
 } from "@/lib/ai-config";
 import { badJson, readJson } from "@/lib/http";
@@ -18,11 +17,15 @@ export async function GET() {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const state = await getPlatformAiAdminState();
+  const [state, pointsPerGenerate] = await Promise.all([
+    getPlatformAiAdminState(),
+    getPlatformAiPointCost(),
+  ]);
   return NextResponse.json({
     configured: Boolean(state.savedConfig || state.envFallback),
     config: state.savedConfig,
     envFallback: state.envFallback,
+    pointsPerGenerate,
   });
 }
 
@@ -49,14 +52,6 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
 
-    const pointsResult = parsePlatformAiPoints(
-      body.pointsPerGenerate,
-      existing?.pointsPerGenerate ?? DEFAULT_PLATFORM_AI_POINTS
-    );
-    if (!pointsResult.ok) {
-      return NextResponse.json({ error: pointsResult.error }, { status: 400 });
-    }
-
     const { providerName, baseUrl, model, apiKey } = validated.data;
     const saved = await prisma.platformAiConfig.upsert({
       where: { id: "default" },
@@ -65,7 +60,6 @@ export async function PUT(req: NextRequest) {
         baseUrl,
         model,
         apiKey: encryptSecret(apiKey),
-        pointsPerGenerate: pointsResult.value,
       },
       create: {
         id: "default",
@@ -73,7 +67,6 @@ export async function PUT(req: NextRequest) {
         baseUrl,
         model,
         apiKey: encryptSecret(apiKey),
-        pointsPerGenerate: pointsResult.value,
       },
     });
 
@@ -103,8 +96,10 @@ export async function DELETE() {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  await prisma.platformAiConfig.deleteMany({
+  // 只清空模型密钥，保留已单独配置的 pointsPerGenerate 点数计费设置
+  await prisma.platformAiConfig.updateMany({
     where: { id: "default" },
+    data: { apiKey: "" },
   });
 
   const state = await getPlatformAiAdminState();

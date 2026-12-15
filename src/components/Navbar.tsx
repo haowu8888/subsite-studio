@@ -16,7 +16,6 @@ import {
   LogOut,
   Plus,
   ShieldCheck,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type { PassUiState } from "@/lib/pass/ui";
@@ -120,13 +119,12 @@ export function Navbar({ user, pass }: NavbarProps) {
     pathname === "/templates" || pathname.startsWith("/templates/");
   const isSettingsActive =
     pathname === "/dashboard/settings" ||
-    pathname.startsWith("/dashboard/settings/");
+    pathname.startsWith("/dashboard/settings/") ||
+    pathname === "/dashboard/admin/ai" ||
+    pathname.startsWith("/dashboard/admin/ai/");
   const isAdminActive =
     pathname === "/dashboard/admin/users" ||
     pathname.startsWith("/dashboard/admin/users/");
-  const isAdminAiActive =
-    pathname === "/dashboard/admin/ai" ||
-    pathname.startsWith("/dashboard/admin/ai/");
   const isSitesAdminActive =
     pathname === "/dashboard/admin/sites" ||
     pathname.startsWith("/dashboard/admin/sites/");
@@ -161,7 +159,7 @@ export function Navbar({ user, pass }: NavbarProps) {
           },
           {
             href: "/dashboard/settings",
-            label: "AI 模型设置",
+            label: user.role === "ADMIN" ? "模型与计费" : "AI 模型设置",
             icon: Cpu,
             active: isSettingsActive,
           },
@@ -178,13 +176,6 @@ export function Navbar({ user, pass }: NavbarProps) {
                       },
                     ]
                   : []),
-                {
-                  href: "/dashboard/admin/ai",
-                  label: "平台模型",
-                  compact: true,
-                  icon: Sparkles,
-                  active: isAdminAiActive,
-                },
                 {
                   href: "/dashboard/admin/sites",
                   label: "站点管理",
@@ -283,19 +274,6 @@ export function Navbar({ user, pass }: NavbarProps) {
               )}
               {user.role === "ADMIN" && (
                 <Link
-                  href="/dashboard/admin/ai"
-                  title="平台模型"
-                  onMouseEnter={() => router.prefetch("/dashboard/admin/ai")}
-                  className="md:hidden"
-                >
-                  <MobileNavIconInner
-                    icon={Sparkles}
-                    active={isAdminAiActive}
-                  />
-                </Link>
-              )}
-              {user.role === "ADMIN" && (
-                <Link
                   href="/dashboard/admin/sites"
                   title="站点管理"
                   onMouseEnter={() => router.prefetch("/dashboard/admin/sites")}
@@ -316,7 +294,7 @@ export function Navbar({ user, pass }: NavbarProps) {
               )}
               <Link
                 href="/dashboard/settings"
-                title="AI 模型设置"
+                title={user.role === "ADMIN" ? "模型与计费" : "AI 模型设置"}
                 onMouseEnter={() => router.prefetch("/dashboard/settings")}
                 className="md:hidden"
               >

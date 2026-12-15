@@ -86,6 +86,35 @@ describe("平台默认 AI 模型配置解析", () => {
     expect(parsePlatformAiPoints(10001).ok).toBe(false);
   });
 
+  it("单独保存点数与清除平台模型互不覆盖", async () => {
+    await prisma.platformAiConfig.upsert({
+      where: { id: "default" },
+      update: { pointsPerGenerate: 4 },
+      create: { id: "default", apiKey: "", pointsPerGenerate: 4 },
+    });
+    expect(await getPlatformAiPointCost()).toBe(4);
+    expect((await getPlatformAiAdminState()).savedConfig).toBeNull();
+
+    await prisma.platformAiConfig.update({
+      where: { id: "default" },
+      data: {
+        providerName: "平台池",
+        baseUrl: "https://api.deepseek.com/v1",
+        apiKey: encryptSecret("sk-keep-points-test"),
+        model: "deepseek-chat",
+      },
+    });
+    expect(await getPlatformAiPointCost()).toBe(4);
+    expect((await getPlatformAiAdminState()).savedConfig?.model).toBe("deepseek-chat");
+
+    await prisma.platformAiConfig.updateMany({
+      where: { id: "default" },
+      data: { apiKey: "" },
+    });
+    expect((await getPlatformAiAdminState()).savedConfig).toBeNull();
+    expect(await getPlatformAiPointCost()).toBe(4);
+  });
+
   it("用户自有模型优先于平台默认模型", async () => {
     const u = await prisma.user.create({
       data: {

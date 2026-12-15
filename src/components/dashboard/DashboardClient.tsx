@@ -251,7 +251,7 @@ export function DashboardClient({
           )}
           {user.role === "ADMIN" && (
             <Link
-              href="/dashboard/admin/ai"
+              href="/dashboard/settings?tab=platform"
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition ${
                 platformAiModel
                   ? "bg-white border-slate-200 text-slate-700 hover:border-indigo-300"
