@@ -1,6 +1,8 @@
-// 解析当前用户可用的大模型：优先用户自己的配置，其次 .env 中的平台默认模型
+// 解析当前用户可用的大模型：优先用户自己的配置，其次后台配置/环境变量中的平台默认模型
 import { prisma } from "./prisma";
+import { maskApiKey } from "./ai-generator";
 import { decryptSecret, encryptSecret } from "./secret-box";
+import { checkPublicHttpUrl } from "./url-guard";
 
 export interface AiCredentials {
   source: "user" | "platform";
@@ -10,7 +12,22 @@ export interface AiCredentials {
   model: string;
 }
 
-function platformCredentials(): AiCredentials | null {
+export interface SavedAiConfigSummary {
+  providerName: string;
+  baseUrl: string;
+  model: string;
+  maskedKey: string;
+  updatedAt: string;
+}
+
+export interface EnvAiFallbackSummary {
+  providerName: string;
+  baseUrl: string;
+  model: string;
+  maskedKey: string;
+}
+
+export function getEnvPlatformCredentials(): AiCredentials | null {
   const apiKey = (process.env.OPENAI_API_KEY || "").trim();
   if (!apiKey) return null;
   return {
@@ -22,6 +39,42 @@ function platformCredentials(): AiCredentials | null {
       .replace(/\/+$/, ""),
     model: (process.env.OPENAI_MODEL || "gpt-4o-mini").trim(),
   };
+}
+
+export async function getPlatformDbConfig(): Promise<{
+  providerName: string;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+  updatedAt: Date;
+} | null> {
+  const cfg = await prisma.platformAiConfig.findUnique({
+    where: { id: "default" },
+  });
+  if (!cfg) return null;
+  const apiKey = decryptSecret(cfg.apiKey);
+  if (!apiKey || !cfg.baseUrl || !cfg.model) return null;
+  return {
+    providerName: cfg.providerName,
+    baseUrl: cfg.baseUrl,
+    model: cfg.model,
+    apiKey,
+    updatedAt: cfg.updatedAt,
+  };
+}
+
+export async function resolvePlatformAiCredentials(): Promise<AiCredentials | null> {
+  const dbCfg = await getPlatformDbConfig();
+  if (dbCfg) {
+    return {
+      source: "platform",
+      providerName: dbCfg.providerName || "平台默认模型",
+      apiKey: dbCfg.apiKey,
+      baseUrl: dbCfg.baseUrl,
+      model: dbCfg.model,
+    };
+  }
+  return getEnvPlatformCredentials();
 }
 
 export async function resolveAiCredentials(
@@ -44,7 +97,7 @@ export async function resolveAiCredentials(
       model: cfg.model,
     };
   }
-  return platformCredentials();
+  return resolvePlatformAiCredentials();
 }
 
 /** 页面上展示用的模型摘要（不含密钥） */
@@ -53,4 +106,105 @@ export async function getAiSummary(userId: string) {
   return creds
     ? { providerName: creds.providerName, model: creds.model, source: creds.source }
     : null;
+}
+
+/** 管理员后台展示用的平台默认模型状态（含数据库配置与 .env 回退摘要，不含明文密钥） */
+export async function getPlatformAiAdminState(): Promise<{
+  savedConfig: SavedAiConfigSummary | null;
+  envFallback: EnvAiFallbackSummary | null;
+}> {
+  const [dbCfg, envCreds] = await Promise.all([
+    getPlatformDbConfig(),
+    Promise.resolve(getEnvPlatformCredentials()),
+  ]);
+
+  return {
+    savedConfig: dbCfg
+      ? {
+          providerName: dbCfg.providerName,
+          baseUrl: dbCfg.baseUrl,
+          model: dbCfg.model,
+          maskedKey: maskApiKey(dbCfg.apiKey),
+          updatedAt: dbCfg.updatedAt.toISOString(),
+        }
+      : null,
+    envFallback: envCreds
+      ? {
+          providerName: envCreds.providerName,
+          baseUrl: envCreds.baseUrl,
+          model: envCreds.model,
+          maskedKey: maskApiKey(envCreds.apiKey),
+        }
+      : null,
+  };
+}
+
+export function checkHttpBaseUrlFormat(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return "接口地址格式不正确";
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return "请填写有效的 API Base URL（以 http:// 或 https:// 开头）";
+  }
+  if (url.username || url.password) {
+    return "接口地址中不能包含账号密码";
+  }
+  return null;
+}
+
+export async function validateAiConfigInput(
+  body: Record<string, unknown>,
+  existingApiKey: string,
+  options: { defaultProviderName: string; blockPrivate: boolean }
+): Promise<
+  | {
+      ok: true;
+      data: {
+        providerName: string;
+        baseUrl: string;
+        model: string;
+        apiKey: string;
+      };
+    }
+  | { ok: false; error: string }
+> {
+  const providerName =
+    String(body.providerName || options.defaultProviderName)
+      .trim()
+      .slice(0, 40) || options.defaultProviderName;
+  const baseUrl = String(body.baseUrl || "")
+    .trim()
+    .replace(/\/+$/, "");
+  const model = String(body.model || "").trim().slice(0, 100);
+  const rawApiKey = String(body.apiKey || "").trim();
+
+  const formatError = checkHttpBaseUrlFormat(baseUrl);
+  if (formatError) {
+    return { ok: false, error: formatError };
+  }
+  if (options.blockPrivate) {
+    const urlError = await checkPublicHttpUrl(baseUrl);
+    if (urlError) {
+      return { ok: false, error: urlError };
+    }
+  }
+  if (!model) {
+    return {
+      ok: false,
+      error: "请填写要调用的模型名称（例如 deepseek-chat 或 gpt-4o-mini）",
+    };
+  }
+
+  const finalApiKey = rawApiKey || existingApiKey;
+  if (!finalApiKey) {
+    return { ok: false, error: "首次配置必须填写 API Key" };
+  }
+
+  return {
+    ok: true,
+    data: { providerName, baseUrl, model, apiKey: finalApiKey },
+  };
 }

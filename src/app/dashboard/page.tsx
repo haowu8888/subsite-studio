@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getCurrentUser, USER_STATUS } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getAiSummary } from "@/lib/ai-config";
+import { getAiSummary, getPlatformAiAdminState } from "@/lib/ai-config";
+import { isPassEnabled } from "@/lib/pass";
 import { getPassUiState } from "@/lib/pass/ui";
 import { REPORT_STATUS } from "@/lib/site-reports";
 import { Navbar } from "@/components/Navbar";
@@ -15,9 +16,17 @@ export default async function DashboardPage() {
   }
 
   const currentHost = hdrs.get("host") || "localhost:3001";
+  const passEnabled = isPassEnabled();
 
-  const [sites, unreadGroups, aiSummary, pendingApprovalCount, openReportCount, pass] =
-    await Promise.all([
+  const [
+    sites,
+    unreadGroups,
+    aiSummary,
+    pendingApprovalCount,
+    openReportCount,
+    pass,
+    platformAiState,
+  ] = await Promise.all([
       prisma.site.findMany({
         where: { ownerId: user.id },
         orderBy: { updatedAt: "desc" },
@@ -47,14 +56,19 @@ export default async function DashboardPage() {
         _count: { _all: true },
       }),
       getAiSummary(user.id),
-      user.role === "ADMIN"
+      user.role === "ADMIN" && !passEnabled
         ? prisma.user.count({ where: { status: USER_STATUS.PENDING } })
         : Promise.resolve(0),
       user.role === "ADMIN"
         ? prisma.siteReport.count({ where: { status: REPORT_STATUS.OPEN } })
         : Promise.resolve(0),
       getPassUiState(user, { refresh: true }),
+      user.role === "ADMIN" ? getPlatformAiAdminState() : Promise.resolve(null),
     ]);
+  const platformAiModel =
+    platformAiState?.savedConfig?.model ||
+    platformAiState?.envFallback?.model ||
+    null;
   const unreadBySite = new Map(unreadGroups.map((g) => [g.siteId, g._count._all]));
 
   const serializedSites = sites.map((s) => ({
@@ -84,6 +98,7 @@ export default async function DashboardPage() {
         initialSites={serializedSites}
         currentHost={currentHost}
         aiSummary={aiSummary}
+        platformAiModel={platformAiModel}
         initialPass={pass}
         pendingApprovalCount={pendingApprovalCount}
         openReportCount={openReportCount}

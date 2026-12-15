@@ -57,6 +57,15 @@ model UserAiConfig {
   updatedAt    DateTime @updatedAt
 }
 
+model PlatformAiConfig {
+  id           String   @id @default("default")
+  providerName String   @default("平台默认模型")
+  baseUrl      String   @default("https://api.openai.com/v1")
+  apiKey       String
+  model        String   @default("gpt-4o-mini")
+  updatedAt    DateTime @updatedAt
+}
+
 model Site {
   id                 String          @id @default(cuid())
   slug               String          @unique

@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { maskApiKey } from "@/lib/ai-generator";
+import { validateAiConfigInput } from "@/lib/ai-config";
 import { badJson, readJson } from "@/lib/http";
 import { decryptSecret, encryptSecret } from "@/lib/secret-box";
-import { checkPublicHttpUrl } from "@/lib/url-guard";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -42,58 +42,35 @@ export async function PUT(req: NextRequest) {
   try {
     const body = await readJson(req);
     if (!body) return badJson();
-    const providerName =
-      String(body.providerName || "OpenAI 兼容接口").trim().slice(0, 40) ||
-      "OpenAI 兼容接口";
-    const baseUrl = String(body.baseUrl || "")
-      .trim()
-      .replace(/\/+$/, "");
-    const model = String(body.model || "").trim().slice(0, 100);
-    const rawApiKey = String(body.apiKey || "").trim();
-
-    if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) {
-      return NextResponse.json(
-        { error: "请填写有效的 API Base URL（以 http:// 或 https:// 开头）" },
-        { status: 400 }
-      );
-    }
-    const urlError = await checkPublicHttpUrl(baseUrl);
-    if (urlError) {
-      return NextResponse.json({ error: urlError }, { status: 400 });
-    }
-    if (!model) {
-      return NextResponse.json(
-        { error: "请填写要调用的模型名称（例如 deepseek-chat 或 gpt-4o-mini）" },
-        { status: 400 }
-      );
-    }
 
     const existing = await prisma.userAiConfig.findUnique({
       where: { userId: user.id },
     });
+    const existingApiKey = existing ? decryptSecret(existing.apiKey) : "";
 
-    const finalApiKey = rawApiKey || (existing ? decryptSecret(existing.apiKey) : "");
-    if (!finalApiKey) {
-      return NextResponse.json(
-        { error: "首次配置必须填写 API Key" },
-        { status: 400 }
-      );
+    const validated = await validateAiConfigInput(body, existingApiKey, {
+      defaultProviderName: "OpenAI 兼容接口",
+      blockPrivate: true,
+    });
+    if (!validated.ok) {
+      return NextResponse.json({ error: validated.error }, { status: 400 });
     }
 
+    const { providerName, baseUrl, model, apiKey } = validated.data;
     const saved = await prisma.userAiConfig.upsert({
       where: { userId: user.id },
       update: {
         providerName,
         baseUrl,
         model,
-        apiKey: encryptSecret(finalApiKey),
+        apiKey: encryptSecret(apiKey),
       },
       create: {
         userId: user.id,
         providerName,
         baseUrl,
         model,
-        apiKey: encryptSecret(finalApiKey),
+        apiKey: encryptSecret(apiKey),
       },
     });
 
@@ -103,7 +80,7 @@ export async function PUT(req: NextRequest) {
         providerName: saved.providerName,
         baseUrl: saved.baseUrl,
         model: saved.model,
-        maskedKey: maskApiKey(finalApiKey),
+        maskedKey: maskApiKey(apiKey),
         updatedAt: saved.updatedAt.toISOString(),
       },
     });

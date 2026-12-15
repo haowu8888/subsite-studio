@@ -22,10 +22,20 @@ interface SavedAiConfigSummary {
   updatedAt: string;
 }
 
+interface EnvFallbackSummary {
+  providerName: string;
+  baseUrl: string;
+  model: string;
+  maskedKey: string;
+}
+
 interface AiSettingsClientProps {
+  mode?: "user" | "admin";
   initialConfig: SavedAiConfigSummary | null;
+  envFallback?: EnvFallbackSummary | null;
   returnTo?: string;
   passEnabled?: boolean;
+  pointCost?: number;
 }
 
 const PROVIDER_PRESETS = [
@@ -74,21 +84,33 @@ const PROVIDER_PRESETS = [
 ];
 
 export function AiSettingsClient({
+  mode = "user",
   initialConfig,
+  envFallback = null,
   returnTo,
   passEnabled = false,
+  pointCost = 1,
 }: AiSettingsClientProps) {
+  const isAdminMode = mode === "admin";
+  const configEndpoint = isAdminMode ? "/api/admin/ai" : "/api/ai/config";
+  const testEndpoint = isAdminMode ? "/api/admin/ai/test" : "/api/ai/test";
+
   const [savedConfig, setSavedConfig] = useState<SavedAiConfigSummary | null>(
     initialConfig
   );
+  const [activeEnvFallback, setActiveEnvFallback] =
+    useState<EnvFallbackSummary | null>(envFallback);
   const [providerName, setProviderName] = useState(
-    initialConfig?.providerName || PROVIDER_PRESETS[0].name
+    initialConfig?.providerName ||
+      (isAdminMode ? PROVIDER_PRESETS[0].name : PROVIDER_PRESETS[0].name)
   );
   const [baseUrl, setBaseUrl] = useState(
-    initialConfig?.baseUrl || PROVIDER_PRESETS[0].baseUrl
+    initialConfig?.baseUrl ||
+      (isAdminMode && envFallback ? envFallback.baseUrl : PROVIDER_PRESETS[0].baseUrl)
   );
   const [model, setModel] = useState(
-    initialConfig?.model || PROVIDER_PRESETS[0].model
+    initialConfig?.model ||
+      (isAdminMode && envFallback ? envFallback.model : PROVIDER_PRESETS[0].model)
   );
   const [apiKey, setApiKey] = useState("");
 
@@ -113,7 +135,7 @@ export function AiSettingsClient({
     setTesting(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/ai/test", {
+      const res = await fetch(testEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -146,7 +168,7 @@ export function AiSettingsClient({
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/ai/config", {
+      const res = await fetch(configEndpoint, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -164,7 +186,9 @@ export function AiSettingsClient({
         setApiKey("");
         setFeedback({
           type: "ok",
-          text: "✅ AI 模型配置已加密保存！现在可以在新建向导和站点编辑器中直接使用 AI 建站了。",
+          text: isAdminMode
+            ? "✅ 平台默认 AI 模型配置已加密保存！所有未配置自有模型的用户现可直接使用该模型生成子站。"
+            : "✅ AI 模型配置已加密保存！现在可以在新建向导和站点编辑器中直接使用 AI 建站了。",
         });
       }
     } catch {
@@ -175,13 +199,28 @@ export function AiSettingsClient({
   }
 
   async function handleClear() {
-    if (!window.confirm("确定要清除已保存的 AI 模型配置吗？清除后将无法使用 AI 生成功能。")) {
+    if (
+      !window.confirm(
+        isAdminMode
+          ? "确定要清除后台保存的平台默认模型配置吗？清除后未配置环境变量的用户将无法使用平台默认模型。"
+          : "确定要清除已保存的 AI 模型配置吗？清除后将无法使用平台外的自有模型。"
+      )
+    ) {
       return;
     }
-    await fetch("/api/ai/config", { method: "DELETE" });
+    const res = await fetch(configEndpoint, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
     setSavedConfig(null);
+    if (isAdminMode && "envFallback" in data) {
+      setActiveEnvFallback(data.envFallback ?? null);
+    }
     setApiKey("");
-    setFeedback({ type: "ok", text: "已清除当前账号的 AI 模型配置" });
+    setFeedback({
+      type: "ok",
+      text: isAdminMode
+        ? "已清除后台保存的平台默认模型配置"
+        : "已清除当前账号的 AI 模型配置",
+    });
   }
 
   return (
@@ -215,13 +254,16 @@ export function AiSettingsClient({
             </div>
             <div>
               <h1 className="text-2xl font-extrabold text-slate-900">
-                AI 模型配置中心
+                {isAdminMode ? "平台默认 AI 模型配置" : "AI 模型配置中心"}
               </h1>
               <p className="text-sm text-slate-500 mt-1">
-                统一管理当前账号用于「AI 一键建站」与「编辑器 AI 重塑」的大语言模型接口
-                {passEnabled
-                  ? "（配置自己的模型密钥不消耗通行证点数）"
-                  : "（必配项，一次保存全局生效）"}
+                {isAdminMode
+                  ? passEnabled
+                    ? `为未自配模型的用户提供平台默认 AI 建站能力（每次生成扣除通行证 ${pointCost} 点，失败自动退回；优先于 .env 环境变量生效）`
+                    : "为未自配模型的用户提供平台默认 AI 建站能力（每人每天限 10 次；优先于 .env 环境变量生效）"
+                  : passEnabled
+                  ? "统一管理当前账号用于「AI 一键建站」与「编辑器 AI 重塑」的大语言模型接口（配置自己的模型密钥不消耗通行证点数）"
+                  : "统一管理当前账号用于「AI 一键建站」与「编辑器 AI 重塑」的大语言模型接口（必配项，一次保存全局生效）"}
               </p>
             </div>
           </div>
@@ -231,6 +273,11 @@ export function AiSettingsClient({
               <CheckCircle2 className="w-4 h-4" />
               <span>已配置：{savedConfig.model}</span>
             </div>
+          ) : isAdminMode && activeEnvFallback ? (
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 text-xs font-semibold shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>环境变量兜底：{activeEnvFallback.model}</span>
+            </div>
           ) : (
             <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 text-xs font-semibold shrink-0">
               <KeyRound className="w-4 h-4" />
@@ -238,6 +285,16 @@ export function AiSettingsClient({
             </div>
           )}
         </div>
+
+        {isAdminMode && !savedConfig && activeEnvFallback && (
+          <div className="p-4 rounded-2xl bg-sky-50/80 border border-sky-200 text-sky-900 text-xs leading-relaxed">
+            当前未在后台数据库配置平台模型，系统正在使用服务器环境变量中的默认配置（
+            <code className="font-mono">{activeEnvFallback.model}</code> ·{" "}
+            <code className="font-mono">{activeEnvFallback.baseUrl}</code> ·{" "}
+            <code className="font-mono">{activeEnvFallback.maskedKey}</code>
+            ）。在此处保存后将优先使用后台配置，无需重启容器或修改环境变量。
+          </div>
+        )}
 
         {/* 一键预设选择 */}
         <div>

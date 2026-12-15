@@ -3,12 +3,19 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminUser, USER_STATUS } from "@/lib/auth";
 import { ADMIN_USER_SELECT, serializeAdminUser } from "@/lib/admin-users";
 import { badJson, readJson } from "@/lib/http";
+import { isPassEnabled } from "@/lib/pass";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
 export async function PATCH(req: NextRequest, context: RouteContext) {
+  if (isPassEnabled()) {
+    return NextResponse.json(
+      { error: "已接入 Haowu 通行证，不再需要本地账号审批", code: "PASS_ENABLED" },
+      { status: 410 }
+    );
+  }
   const auth = await requireAdminUser();
   if (!auth.user) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -67,6 +74,12 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 }
 
 export async function DELETE(_req: NextRequest, context: RouteContext) {
+  if (isPassEnabled()) {
+    return NextResponse.json(
+      { error: "已接入 Haowu 通行证，账号由通行证统一管理", code: "PASS_ENABLED" },
+      { status: 410 }
+    );
+  }
   const auth = await requireAdminUser();
   if (!auth.user) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });

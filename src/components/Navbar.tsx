@@ -16,6 +16,7 @@ import {
   LogOut,
   Plus,
   ShieldCheck,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type { PassUiState } from "@/lib/pass/ui";
@@ -123,6 +124,9 @@ export function Navbar({ user, pass }: NavbarProps) {
   const isAdminActive =
     pathname === "/dashboard/admin/users" ||
     pathname.startsWith("/dashboard/admin/users/");
+  const isAdminAiActive =
+    pathname === "/dashboard/admin/ai" ||
+    pathname.startsWith("/dashboard/admin/ai/");
   const isSitesAdminActive =
     pathname === "/dashboard/admin/sites" ||
     pathname.startsWith("/dashboard/admin/sites/");
@@ -163,12 +167,23 @@ export function Navbar({ user, pass }: NavbarProps) {
           },
           ...(user.role === "ADMIN"
             ? [
+                ...(!pass?.enabled
+                  ? [
+                      {
+                        href: "/dashboard/admin/users",
+                        label: "账号审批",
+                        compact: true,
+                        icon: ShieldCheck,
+                        active: isAdminActive,
+                      },
+                    ]
+                  : []),
                 {
-                  href: "/dashboard/admin/users",
-                  label: "账号审批",
+                  href: "/dashboard/admin/ai",
+                  label: "平台模型",
                   compact: true,
-                  icon: ShieldCheck,
-                  active: isAdminActive,
+                  icon: Sparkles,
+                  active: isAdminAiActive,
                 },
                 {
                   href: "/dashboard/admin/sites",
@@ -253,7 +268,7 @@ export function Navbar({ user, pass }: NavbarProps) {
           </Link>
           {user ? (
             <>
-              {user.role === "ADMIN" && (
+              {user.role === "ADMIN" && !pass?.enabled && (
                 <Link
                   href="/dashboard/admin/users"
                   title="账号审批"
@@ -263,6 +278,19 @@ export function Navbar({ user, pass }: NavbarProps) {
                   <MobileNavIconInner
                     icon={ShieldCheck}
                     active={isAdminActive}
+                  />
+                </Link>
+              )}
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/dashboard/admin/ai"
+                  title="平台模型"
+                  onMouseEnter={() => router.prefetch("/dashboard/admin/ai")}
+                  className="md:hidden"
+                >
+                  <MobileNavIconInner
+                    icon={Sparkles}
+                    active={isAdminAiActive}
                   />
                 </Link>
               )}

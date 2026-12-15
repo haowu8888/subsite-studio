@@ -28,6 +28,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import type { PassUiState } from "@/lib/pass/ui";
@@ -66,6 +67,7 @@ interface DashboardClientProps {
     model: string;
     source: "user" | "platform";
   } | null;
+  platformAiModel?: string | null;
   initialPass?: PassUiState | null;
   pendingApprovalCount?: number;
   openReportCount?: number;
@@ -76,6 +78,7 @@ export function DashboardClient({
   initialSites,
   currentHost,
   aiSummary,
+  platformAiModel = null,
   initialPass,
   pendingApprovalCount = 0,
   openReportCount = 0,
@@ -229,7 +232,7 @@ export function DashboardClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {user.role === "ADMIN" && (
+          {user.role === "ADMIN" && !passState?.enabled && (
             <Link
               href="/dashboard/admin/users"
               className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition ${
@@ -243,6 +246,23 @@ export function DashboardClient({
                 {pendingApprovalCount > 0
                   ? `待审批账号 (${pendingApprovalCount})`
                   : "账号审批"}
+              </span>
+            </Link>
+          )}
+          {user.role === "ADMIN" && (
+            <Link
+              href="/dashboard/admin/ai"
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-semibold transition ${
+                platformAiModel
+                  ? "bg-white border-slate-200 text-slate-700 hover:border-indigo-300"
+                  : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100/80"
+              }`}
+            >
+              <Sparkles className="w-4 h-4 text-indigo-600" />
+              <span>
+                {platformAiModel
+                  ? `平台模型：${platformAiModel}`
+                  : "平台默认模型（点击配置）"}
               </span>
             </Link>
           )}
