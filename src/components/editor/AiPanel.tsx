@@ -10,6 +10,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { AiSummary } from "./types";
+import type { PassUiState } from "@/lib/pass/ui";
+import { PassBillingHint } from "@/components/pass/PassBillingHint";
 
 const AI_QUICK_SUGGESTIONS = [
   "升级为极简暗黑科技风，文案更有产品力",
@@ -21,6 +23,9 @@ const AI_QUICK_SUGGESTIONS = [
 interface AiPanelProps {
   siteId: string;
   aiSummary: AiSummary | null;
+  passState?: PassUiState | null;
+  refreshingPass?: boolean;
+  onRefreshPass?: () => void;
   aiPrompt: string;
   setAiPrompt: (value: string) => void;
   aiOutputMode: "TEMPLATE" | "CUSTOM_HTML";
@@ -33,6 +38,9 @@ interface AiPanelProps {
 export function AiPanel({
   siteId,
   aiSummary,
+  passState = null,
+  refreshingPass = false,
+  onRefreshPass,
   aiPrompt,
   setAiPrompt,
   aiOutputMode,
@@ -90,6 +98,16 @@ export function AiPanel({
           当前绑定：{aiSummary.providerName}。输入你的行业卖点或风格要求，大模型将重新生成全站并实时投射到右侧预览。
         </p>
       </div>
+
+      <PassBillingHint
+        passState={passState}
+        aiSource={aiSummary.source}
+        refreshing={refreshingPass}
+        onRefresh={() => onRefreshPass?.()}
+        settingsHref={`/dashboard/settings?returnTo=${encodeURIComponent(
+          `/dashboard/sites/${siteId}?tab=AI`
+        )}`}
+      />
 
       <div>
         <label className="block text-xs font-semibold text-slate-700 mb-1.5">

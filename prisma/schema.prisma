@@ -11,20 +11,39 @@ model User {
   id           String        @id @default(cuid())
   email        String        @unique
   name         String
-  passwordHash String
+  passwordHash String?
   role         String        @default("USER")
   // 账号审批状态：APPROVED（已通过）、PENDING（待审批）、REJECTED（已拒绝）
   status       String        @default("APPROVED")
   reviewedAt   DateTime?
   // 改密码（找回密码）的时间，早于此时签发的会话一律失效
   passwordChangedAt DateTime?
+  // Haowu 通行证关联用户 ID 与本地点数缓存
+  passUserId    Int?          @unique
+  pointsBalance Int           @default(0)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   sites        Site[]
   aiConfig     UserAiConfig?
+  pointLedger  PointLedger[]
 
   @@index([status])
   @@index([role])
+}
+
+model PointLedger {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         String
+  points       Int
+  balanceAfter Int
+  idemKey      String?
+  note         String   @default("")
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([idemKey])
 }
 
 model UserAiConfig {

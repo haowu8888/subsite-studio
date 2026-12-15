@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
+import { getPassUiState } from "@/lib/pass/ui";
 import { Navbar } from "@/components/Navbar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TEMPLATE_LIST, TemplateKey, THEME_PALETTES } from "@/lib/templates";
@@ -142,10 +143,11 @@ function TemplateWireframe({
 
 export default async function TemplatesIndexPage() {
   const user = await getCurrentUser();
+  const pass = await getPassUiState(user);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-12 w-full flex-1">
         <div className="max-w-3xl mb-10">

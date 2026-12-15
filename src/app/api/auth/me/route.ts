@@ -1,7 +1,33 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import {
+  getPassLinks,
+  getPlatformAiPointCost,
+  isPassEnabled,
+  refreshPassBalance,
+} from "@/lib/pass";
 
 export async function GET() {
   const user = await getCurrentUser();
-  return NextResponse.json({ user });
+  if (!user) {
+    return NextResponse.json({ user: null, pass: null });
+  }
+
+  const passEnabled = isPassEnabled();
+  if (!passEnabled) {
+    return NextResponse.json({ user, pass: null });
+  }
+
+  const { balance, stale, linked } = await refreshPassBalance(user.id);
+  return NextResponse.json({
+    user: { ...user, pointsBalance: balance },
+    pass: {
+      enabled: true,
+      balance,
+      stale,
+      linked,
+      pointCost: getPlatformAiPointCost(),
+      links: getPassLinks(),
+    },
+  });
 }

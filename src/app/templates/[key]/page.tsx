@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
+import { getPassUiState } from "@/lib/pass/ui";
 import { Navbar } from "@/components/Navbar";
 import { SubSiteRenderer } from "@/components/site-renderer/SubSiteRenderer";
 import { TEMPLATE_LIST } from "@/lib/templates";
@@ -51,6 +52,7 @@ export default async function TemplateDetailPage({ params }: PageProps) {
   const detail = TEMPLATE_SEO_DETAILS[key];
   const [user, hdrs] = await Promise.all([getCurrentUser(), headers()]);
   const origin = getPlatformBaseUrl(hdrs.get("host"));
+  const pass = await getPassUiState(user);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -60,7 +62,7 @@ export default async function TemplateDetailPage({ params }: PageProps) {
           __html: serializeJsonLd(buildTemplateJsonLd(origin, tpl)),
         }}
       />
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-10 w-full space-y-12">
         <div>

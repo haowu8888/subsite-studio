@@ -17,8 +17,15 @@ import {
 import { rateLimit } from "@/lib/rate-limit";
 import { consumeEmailCode } from "@/lib/email-code";
 import { isMailEnabled } from "@/lib/mailer";
+import { isPassEnabled } from "@/lib/pass";
 
 export async function POST(req: NextRequest) {
+  if (isPassEnabled()) {
+    return NextResponse.json(
+      { error: "已启用 Haowu 通行证统一登录，请前往通行证注册", code: "PASS_ENABLED" },
+      { status: 410 }
+    );
+  }
   const wait = await rateLimit(`register:${getClientIp(req)}`, 5, 60 * 60 * 1000);
   if (wait) return tooManyRequests(wait, "注册过于频繁，请稍后再试");
 

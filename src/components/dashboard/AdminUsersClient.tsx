@@ -22,6 +22,7 @@ export interface AdminUserItem {
   role: string;
   status: string;
   reviewedAt: string | null;
+  passUserId: number | null;
   createdAt: string;
   sitesCount: number;
 }
@@ -343,6 +344,11 @@ export function AdminUsersClient({
                         {isSelf && (
                           <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
                             当前账号
+                          </span>
+                        )}
+                        {item.passUserId && (
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                            通行证 #{item.passUserId}
                           </span>
                         )}
                         {item.status === "PENDING" && (

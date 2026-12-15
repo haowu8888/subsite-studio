@@ -1,0 +1,151 @@
+# 灵站工坊 (SubSite Studio)：腾讯云服务器（主机组 outline-server）拉取代码 → 构建镜像 → 备份数据 → 发布 → 健康检查
+# 运行数据在 target 目录下的 data/（prod.db SQLite 数据库），重建容器不丢；backups/ 是每次发布前的在线备份
+# 环境变量与机密来自部署环境「腾讯云」（环境与主机 → 环境）：
+#   SUBSITE_PORT                 变量  宿主机端口（如 13001，仅绑 127.0.0.1，由 1Panel OpenResty 反代）
+#   SUBSITE_ROOT_DOMAIN          变量  平台根域名（如 site.haowu.fun，构建时写入前端，支持二级子域名与 /s/{slug}）
+#   SUBSITE_JWT_SECRET           机密  会话签名密钥
+#   SUBSITE_DATA_ENCRYPTION_KEY  机密  用户 AI API Key 落库加密密钥（设置后不要更改）
+#   SUBSITE_PASS_SECRET          机密  Haowu 通行证应用密钥（配合 PASS_URL / PASS_CLIENT_ID 启用通行证）
+# 通用变量组「SMTP」（账户设置 → 通用变量）：SUBSITE_SMTP_HOST / PORT / USER / PASS，配齐后开启注册邮箱验证码与找回密码
+name: subsite-studio
+var_groups:
+  - SMTP
+concurrency:
+  group: subsite-studio-prod
+retention:
+  runs: 30
+stages:
+  - name: 发布
+    jobs:
+      - name: deploy
+        timeout: 30m
+        deploy:
+          hosts: outline-server
+          target: /opt/subsite-studio
+        env:
+          REPO: https://github.com/haowu8888/subsite-studio.git
+          BRANCH: main
+          NODE_IMAGE: node:24-alpine
+          NPM_REGISTRY: https://registry.npmmirror.com
+          PASS_URL: https://pass.haowu.fun
+          PASS_CLIENT_ID: subsite
+          PASS_PLATFORM_AI_POINTS: "1"
+        steps:
+          - name: 检查配置
+            run: |
+              [ -n "${SUBSITE_PORT:-}" ] || { echo "请在部署环境里设置变量 SUBSITE_PORT"; exit 1; }
+              [ -n "${SUBSITE_ROOT_DOMAIN:-}" ] || { echo "请在部署环境里设置变量 SUBSITE_ROOT_DOMAIN"; exit 1; }
+              [ -n "${SUBSITE_JWT_SECRET:-}" ] || { echo "请在部署环境里设置机密 SUBSITE_JWT_SECRET"; exit 1; }
+              [ -n "${SUBSITE_DATA_ENCRYPTION_KEY:-}" ] || { echo "请在部署环境里设置机密 SUBSITE_DATA_ENCRYPTION_KEY"; exit 1; }
+              if [ -n "${PASS_URL:-}${PASS_CLIENT_ID:-}${SUBSITE_PASS_SECRET:-}" ] && { [ -z "${PASS_URL:-}" ] || [ -z "${PASS_CLIENT_ID:-}" ] || [ -z "${SUBSITE_PASS_SECRET:-}" ]; }; then
+                echo "接入通行证需要同时设置变量 PASS_URL、PASS_CLIENT_ID 和机密 SUBSITE_PASS_SECRET"; exit 1
+              fi
+              if docker ps --format '{{.Names}} {{.Ports}}' | grep -v '^subsite-studio ' | grep -q ":$SUBSITE_PORT->"; then
+                echo "端口 $SUBSITE_PORT 已被其他容器占用，请修改部署环境的 SUBSITE_PORT"; exit 1
+              fi
+          - name: 拉取代码
+            run: |
+              # 服务器直连 GitHub 常断：先确定目标提交，再经加速地址下载，核对提交号一致才构建，防止代理篡改代码
+              WANT=""
+              for i in 1 2 3 4 5 6; do
+                WANT="$(timeout 20 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 ls-remote "$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                [ -n "$WANT" ] && break
+                echo "直连 GitHub 查询提交号失败（$i/6）"; sleep 3
+              done
+              for i in 1 2 3; do
+                [ -n "$WANT" ] && break
+                A="$(timeout 30 git ls-remote "https://ghfast.top/$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                B="$(timeout 30 git ls-remote "https://gh-proxy.com/$REPO" "refs/heads/$BRANCH" | cut -f1)"
+                if [ -n "$A" ] && [ "$A" = "$B" ]; then WANT="$A"; echo "直连不通，两个加速地址查到的提交一致"; else echo "加速地址查询失败或不一致（$i/3）：${A:-无} / ${B:-无}"; sleep 5; fi
+              done
+              [ -n "$WANT" ] || { echo "无法获取 $BRANCH 的提交号（直连 GitHub 和加速地址都失败）"; exit 1; }
+              echo "目标提交 $WANT"
+              rm -rf src && git init -q src
+              for url in "https://ghfast.top/$REPO" "https://gh-proxy.com/$REPO" "$REPO"; do
+                if timeout 300 git -C src -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q --depth 1 "$url" "$WANT" 2>/dev/null \
+                  || timeout 300 git -C src -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q --depth 1 "$url" "$BRANCH"; then
+                  [ "$(git -C src rev-parse FETCH_HEAD)" = "$WANT" ] && { echo "已从 ${url%%/https*} 拉取"; break; }
+                  echo "$url 返回的提交与 GitHub 不一致，跳过"
+                fi
+                [ "$url" = "$REPO" ] && { echo "拉取代码失败"; exit 1; }
+              done
+              git -C src reset -q --hard "$WANT"
+              git -C src log -1 --format='%h %s (%an, %ad)' --date=iso
+          - name: 构建镜像
+            run: |
+              IMAGE="subsite-studio:$FLOW_RUN_NUMBER"
+              docker build --build-arg "NPM_REGISTRY=$NPM_REGISTRY" --build-arg "NEXT_PUBLIC_ROOT_DOMAIN=$SUBSITE_ROOT_DOMAIN" --build-arg "NEXT_PUBLIC_SITE_URL=${SUBSITE_SITE_URL:-https://$SUBSITE_ROOT_DOMAIN}" --build-arg "NEXT_PUBLIC_ANALYTICS_SCRIPT_URL=${SUBSITE_ANALYTICS_SCRIPT_URL:-}" --build-arg "NEXT_PUBLIC_ANALYTICS_WEBSITE_ID=${SUBSITE_ANALYTICS_WEBSITE_ID:-}" --build-arg "NEXT_PUBLIC_BAIDU_TONGJI_ID=${SUBSITE_BAIDU_TONGJI_ID:-}" -t "$IMAGE" -t subsite-studio:latest src
+              echo "$IMAGE" > image.txt
+          - name: 发布前备份
+            run: |
+              mkdir -p data backups
+              if [ -f data/prod.db ]; then
+                STAMP="$(date +%Y%m%d-%H%M%S)"
+                docker run --rm -v "$PWD/data:/data" -v "$PWD/backups:/backups" "$NODE_IMAGE" node --disable-warning=ExperimentalWarning -e \
+                  "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('/data/prod.db');db.exec(\"VACUUM INTO '/backups/prod-$STAMP.db'\")"
+                ls -1t backups | tail -n +31 | xargs -r -I{} rm -f "backups/{}"
+                echo "已备份到 backups/prod-$STAMP.db"
+              else
+                echo "首次发布，没有数据库，跳过备份"
+              fi
+              docker run --rm -v "$PWD/data:/data" -v "$PWD/backups:/backups" "$NODE_IMAGE" chown -R 1001:1001 /data /backups
+          - name: 发布
+            run: |
+              IMAGE="$(cat image.txt)"
+              cat > compose.yaml <<'YAML'
+              services:
+                subsite-studio:
+                  image: ${IMAGE}
+                  container_name: subsite-studio
+                  restart: unless-stopped
+                  env_file: app.env
+                  ports:
+                    - "127.0.0.1:${SUBSITE_PORT}:3000"
+                  volumes:
+                    - ./data:/app/data
+              YAML
+              umask 077
+              printf 'IMAGE=%s\nSUBSITE_PORT=%s\n' "$IMAGE" "$SUBSITE_PORT" > .env
+              {
+                echo "NODE_ENV=production"
+                echo "DATABASE_URL=file:/app/data/prod.db"
+                echo "JWT_SECRET=$SUBSITE_JWT_SECRET"
+                echo "DATA_ENCRYPTION_KEY=$SUBSITE_DATA_ENCRYPTION_KEY"
+                echo "NEXT_PUBLIC_ROOT_DOMAIN=$SUBSITE_ROOT_DOMAIN"
+                echo "NEXT_PUBLIC_SITE_URL=${SUBSITE_SITE_URL:-https://$SUBSITE_ROOT_DOMAIN}"
+                echo "APP_ORIGIN=${SUBSITE_SITE_URL:-https://$SUBSITE_ROOT_DOMAIN}"
+                if [ -n "${PASS_URL:-}" ]; then
+                  echo "PASS_URL=$PASS_URL"
+                  echo "PASS_CLIENT_ID=$PASS_CLIENT_ID"
+                  echo "PASS_CLIENT_SECRET=$SUBSITE_PASS_SECRET"
+                  echo "PASS_PLATFORM_AI_POINTS=${PASS_PLATFORM_AI_POINTS:-1}"
+                fi
+                for k in NEXT_PUBLIC_ANALYTICS_SCRIPT_URL NEXT_PUBLIC_ANALYTICS_WEBSITE_ID NEXT_PUBLIC_BAIDU_TONGJI_ID; do
+                  src_k="SUBSITE_${k#NEXT_PUBLIC_}"
+                  v=$(printenv "$src_k" || true)
+                  if [ -n "$v" ]; then echo "$k=$v"; fi
+                done
+                for k in OPENAI_API_KEY OPENAI_BASE_URL OPENAI_MODEL AI_ALLOW_PRIVATE_BASE_URL; do
+                  v=$(printenv "$k" || true)
+                  if [ -n "$v" ]; then echo "$k=$v"; fi
+                done
+                for k in HOST PORT USER PASS FROM; do
+                  v=$(printenv "SUBSITE_SMTP_$k" || true)
+                  if [ -n "$v" ]; then echo "SMTP_$k=$v"; fi
+                done
+              } > app.env
+              if [ -n "${PASS_URL:-}" ]; then
+                echo "已接入 Haowu 通行证：$PASS_URL（应用 $PASS_CLIENT_ID）"
+              fi
+              echo "发布 $IMAGE → https://$SUBSITE_ROOT_DOMAIN（127.0.0.1:$SUBSITE_PORT）"
+              docker compose -p subsite-studio up -d --remove-orphans
+          - name: 健康检查
+            run: |
+              for i in $(seq 1 40); do
+                if curl -fsS "http://127.0.0.1:$SUBSITE_PORT/api/health"; then echo; echo "健康检查通过：https://$SUBSITE_ROOT_DOMAIN"; exit 0; fi
+                sleep 3
+              done
+              docker logs --tail 80 subsite-studio; exit 1
+          - name: 清理旧镜像
+            run: |
+              docker images subsite-studio --format '{{.Tag}}' | grep -E '^[0-9]+$' | sort -rn | tail -n +4 | xargs -r -I{} docker rmi "subsite-studio:{}" || true

@@ -4,6 +4,9 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getSiteUrls, normalizeSlug } from "@/lib/domain";
 import { AiGeneratingOverlay } from "@/components/AiGeneratingOverlay";
+import type { PassUiState } from "@/lib/pass/ui";
+import { usePassBalance } from "@/components/pass/usePassBalance";
+import { PassBillingHint } from "@/components/pass/PassBillingHint";
 import {
   CUSTOM_HTML_STARTERS,
   TEMPLATE_LIST,
@@ -33,7 +36,9 @@ interface NewSiteWizardProps {
   aiSummary: {
     providerName: string;
     model: string;
+    source: "user" | "platform";
   } | null;
+  initialPass?: PassUiState | null;
 }
 
 const AI_EXAMPLE_PROMPTS = [
@@ -50,7 +55,14 @@ export function NewSiteWizard({
   initialTemplate,
   currentHost,
   aiSummary,
+  initialPass,
 }: NewSiteWizardProps) {
+  const {
+    passState,
+    refreshing: refreshingPass,
+    refresh: refreshPass,
+    setBalance,
+  } = usePassBalance(initialPass);
   const [tab, setTab] = useState<"TEMPLATE" | "AI" | "HTML">(initialTab);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState(initialSlug);
@@ -197,6 +209,11 @@ export function NewSiteWizard({
           aiAbortRef.current = null;
         }
         const aiData = await aiRes.json();
+        if (typeof aiData.balance === "number") {
+          setBalance(aiData.balance);
+        } else if (typeof aiData.billing?.balance === "number") {
+          setBalance(aiData.billing.balance);
+        }
         if (!aiRes.ok) {
           setError(aiData.error || "AI 生成失败");
           setSubmitting(false);
@@ -519,6 +536,16 @@ export function NewSiteWizard({
                   <span>修改模型配置</span>
                 </Link>
               </div>
+
+              <PassBillingHint
+                passState={passState}
+                aiSource={aiSummary.source}
+                refreshing={refreshingPass}
+                onRefresh={() => void refreshPass()}
+                settingsHref={`/dashboard/settings?returnTo=${encodeURIComponent(
+                  `/dashboard/new?slug=${encodeURIComponent(slug)}&mode=ai`
+                )}`}
+              />
 
               <div>
                 <label className="block text-sm font-semibold text-slate-900 mb-2">

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { getCurrentUser, USER_STATUS } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAiSummary } from "@/lib/ai-config";
+import { getPassUiState } from "@/lib/pass/ui";
 import { REPORT_STATUS } from "@/lib/site-reports";
 import { Navbar } from "@/components/Navbar";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
@@ -15,7 +16,7 @@ export default async function DashboardPage() {
 
   const currentHost = hdrs.get("host") || "localhost:3001";
 
-  const [sites, unreadGroups, aiSummary, pendingApprovalCount, openReportCount] =
+  const [sites, unreadGroups, aiSummary, pendingApprovalCount, openReportCount, pass] =
     await Promise.all([
       prisma.site.findMany({
         where: { ownerId: user.id },
@@ -52,6 +53,7 @@ export default async function DashboardPage() {
       user.role === "ADMIN"
         ? prisma.siteReport.count({ where: { status: REPORT_STATUS.OPEN } })
         : Promise.resolve(0),
+      getPassUiState(user, { refresh: true }),
     ]);
   const unreadBySite = new Map(unreadGroups.map((g) => [g.siteId, g._count._all]));
 
@@ -76,12 +78,13 @@ export default async function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
       <DashboardClient
         user={user}
         initialSites={serializedSites}
         currentHost={currentHost}
         aiSummary={aiSummary}
+        initialPass={pass}
         pendingApprovalCount={pendingApprovalCount}
         openReportCount={openReportCount}
       />

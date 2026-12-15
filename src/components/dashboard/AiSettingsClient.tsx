@@ -25,6 +25,7 @@ interface SavedAiConfigSummary {
 interface AiSettingsClientProps {
   initialConfig: SavedAiConfigSummary | null;
   returnTo?: string;
+  passEnabled?: boolean;
 }
 
 const PROVIDER_PRESETS = [
@@ -75,6 +76,7 @@ const PROVIDER_PRESETS = [
 export function AiSettingsClient({
   initialConfig,
   returnTo,
+  passEnabled = false,
 }: AiSettingsClientProps) {
   const [savedConfig, setSavedConfig] = useState<SavedAiConfigSummary | null>(
     initialConfig
@@ -216,7 +218,10 @@ export function AiSettingsClient({
                 AI 模型配置中心
               </h1>
               <p className="text-sm text-slate-500 mt-1">
-                统一管理当前账号用于「AI 一键建站」与「编辑器 AI 重塑」的大语言模型接口（必配项，一次保存全局生效）
+                统一管理当前账号用于「AI 一键建站」与「编辑器 AI 重塑」的大语言模型接口
+                {passEnabled
+                  ? "（配置自己的模型密钥不消耗通行证点数）"
+                  : "（必配项，一次保存全局生效）"}
               </p>
             </div>
           </div>

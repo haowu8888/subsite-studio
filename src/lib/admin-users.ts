@@ -14,6 +14,7 @@ export const ADMIN_USER_SELECT = {
   role: true,
   status: true,
   reviewedAt: true,
+  passUserId: true,
   createdAt: true,
   _count: {
     select: { sites: true },
@@ -27,6 +28,7 @@ export function serializeAdminUser(u: {
   role: string;
   status: string;
   reviewedAt: Date | null;
+  passUserId: number | null;
   createdAt: Date;
   _count: { sites: number };
 }) {
@@ -37,6 +39,7 @@ export function serializeAdminUser(u: {
     role: u.role,
     status: u.status,
     reviewedAt: u.reviewedAt ? u.reviewedAt.toISOString() : null,
+    passUserId: u.passUserId,
     createdAt: u.createdAt.toISOString(),
     sitesCount: u._count.sites,
   };

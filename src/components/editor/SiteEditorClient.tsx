@@ -9,6 +9,8 @@ import {
 } from "@/lib/templates";
 import { getSiteUrls, normalizeSlug } from "@/lib/domain";
 import { AiGeneratingOverlay } from "@/components/AiGeneratingOverlay";
+import type { PassUiState } from "@/lib/pass/ui";
+import { usePassBalance } from "@/components/pass/usePassBalance";
 import { SiteInsightsPanel, type LeadEntry } from "./SiteInsightsPanel";
 import { EditorHeader } from "./EditorHeader";
 import { EditorTabBar } from "./EditorTabBar";
@@ -25,6 +27,7 @@ import { PreviewCanvas } from "./PreviewCanvas";
 import { ShareDialog } from "./ShareDialog";
 import { useSaveShortcut, useToast, useUnsavedChanges } from "./useEditorState";
 import type {
+  AiSummary,
   EditorTab,
   InitialSiteData,
   MobilePane,
@@ -34,10 +37,8 @@ import type {
 interface SiteEditorClientProps {
   initialSite: InitialSiteData;
   currentHost: string;
-  aiSummary: {
-    providerName: string;
-    model: string;
-  } | null;
+  aiSummary: AiSummary | null;
+  initialPass?: PassUiState | null;
   initialTab?: EditorTab;
 }
 
@@ -45,8 +46,15 @@ export function SiteEditorClient({
   initialSite,
   currentHost,
   aiSummary,
+  initialPass,
   initialTab = "CONTENT",
 }: SiteEditorClientProps) {
+  const {
+    passState,
+    refreshing: refreshingPass,
+    refresh: refreshPass,
+    setBalance,
+  } = usePassBalance(initialPass);
   const [name, setName] = useState(initialSite.name);
   const [slug, setSlug] = useState(initialSite.slug);
   const [description, setDescription] = useState(initialSite.description);
@@ -182,6 +190,11 @@ export function SiteEditorClient({
         signal: controller.signal,
       });
       const data = await res.json();
+      if (typeof data.balance === "number") {
+        setBalance(data.balance);
+      } else if (typeof data.billing?.balance === "number") {
+        setBalance(data.billing.balance);
+      }
       if (!res.ok) {
         notify("err", data.error || "AI 生成失败");
         return;
@@ -303,6 +316,9 @@ export function SiteEditorClient({
               <AiPanel
                 siteId={initialSite.id}
                 aiSummary={aiSummary}
+                passState={passState}
+                refreshingPass={refreshingPass}
+                onRefreshPass={() => void refreshPass()}
                 aiPrompt={aiPrompt}
                 setAiPrompt={setAiPrompt}
                 aiOutputMode={aiOutputMode}

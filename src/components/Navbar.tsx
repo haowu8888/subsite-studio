@@ -4,6 +4,7 @@ import React from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Coins,
   Compass,
   Cpu,
   Flag,
@@ -17,6 +18,8 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
+import type { PassUiState } from "@/lib/pass/ui";
+import { usePassBalance } from "@/components/pass/usePassBalance";
 
 interface NavbarProps {
   user?: {
@@ -24,7 +27,9 @@ interface NavbarProps {
     name: string;
     email: string;
     role: string;
+    pointsBalance?: number;
   } | null;
+  pass?: PassUiState | null;
 }
 
 interface NavMenuItem {
@@ -103,9 +108,10 @@ function MobileNavIconInner({
   );
 }
 
-export function Navbar({ user }: NavbarProps) {
+export function Navbar({ user, pass }: NavbarProps) {
   const pathname = usePathname() || "";
   const router = useRouter();
+  const { passState } = usePassBalance(pass);
 
   const isExploreActive =
     pathname === "/explore" || pathname.startsWith("/explore/");
@@ -288,6 +294,21 @@ export function Navbar({ user }: NavbarProps) {
               >
                 <MobileNavIconInner icon={Cpu} active={isSettingsActive} />
               </Link>
+              {passState?.enabled && passState.links && (
+                <a
+                  href={passState.links.shopUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="查看 Haowu 通行证点数余额或充值"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100/90 border border-amber-200/80 text-amber-800 text-xs sm:text-sm font-semibold whitespace-nowrap transition"
+                >
+                  <Coins className="w-3.5 h-3.5 text-amber-600" />
+                  <span className="tabular-nums">{passState.balance} 点</span>
+                  <span className="hidden sm:inline text-amber-600/90 font-medium">
+                    · 充值
+                  </span>
+                </a>
+              )}
               <Link
                 href="/dashboard/new"
                 title="新建子站"
@@ -314,6 +335,21 @@ export function Navbar({ user }: NavbarProps) {
               >
                 <LogOut className="w-4 h-4" />
               </button>
+            </>
+          ) : pass?.enabled ? (
+            <>
+              <a
+                href="/auth/login"
+                className="px-4 py-2 rounded-xl text-slate-700 hover:bg-slate-100 text-sm font-medium transition"
+              >
+                登录
+              </a>
+              <a
+                href="/auth/login"
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition"
+              >
+                免费注册建站
+              </a>
             </>
           ) : (
             <>

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolvePlatformHost } from "@/lib/domain";
+import { getPassUiState } from "@/lib/pass/ui";
 import { buildWebsiteJsonLd, getPlatformBaseUrl, serializeJsonLd } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -17,8 +18,8 @@ import {
 } from "lucide-react";
 
 export default async function HomePage() {
-  const user = await getCurrentUser();
-  const hdrs = await headers();
+  const [user, hdrs] = await Promise.all([getCurrentUser(), headers()]);
+  const pass = await getPassUiState(user);
   const currentHost = hdrs.get("host") || "localhost:3000";
   const { baseHost, port } = resolvePlatformHost(currentHost);
   const baseDomain = `${
@@ -59,7 +60,7 @@ export default async function HomePage() {
           __html: serializeJsonLd(buildWebsiteJsonLd(origin)),
         }}
       />
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
 
       {/* 首屏 Hero */}
       <section className="relative overflow-hidden pt-16 pb-20 sm:pt-24 sm:pb-28 px-4 sm:px-6">

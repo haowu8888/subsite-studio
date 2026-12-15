@@ -25,7 +25,11 @@ export function hashPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export function verifyPassword(
+  password: string,
+  storedHash: string | null | undefined
+): boolean {
+  if (!storedHash) return false;
   const parts = storedHash.split(":");
   if (parts.length !== 2) return false;
   const [salt, keyHex] = parts;
@@ -87,6 +91,8 @@ export const getCurrentUser = cache(async () => {
       name: true,
       role: true,
       status: true,
+      passUserId: true,
+      pointsBalance: true,
       createdAt: true,
       passwordChangedAt: true,
     },
@@ -107,6 +113,8 @@ export const getCurrentUser = cache(async () => {
     name: user.name,
     role: user.role,
     status: user.status,
+    passUserId: user.passUserId,
+    pointsBalance: user.pointsBalance,
     createdAt: user.createdAt,
   };
 });

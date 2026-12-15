@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAiSummary } from "@/lib/ai-config";
+import { getPassUiState } from "@/lib/pass/ui";
 import { SiteEditorClient } from "@/components/editor/SiteEditorClient";
 import {
   parseContentConfig,
@@ -29,7 +30,7 @@ export default async function SiteEditorPage({ params, searchParams }: PageProps
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const rawTab = (sp.tab || "").toUpperCase() as EditorTab;
   const initialTab: EditorTab = VALID_TABS.includes(rawTab) ? rawTab : "CONTENT";
-  const [site, aiSummary] = await Promise.all([
+  const [site, aiSummary, pass] = await Promise.all([
     prisma.site.findUnique({
       where: { id },
       include: {
@@ -40,6 +41,7 @@ export default async function SiteEditorPage({ params, searchParams }: PageProps
       },
     }),
     getAiSummary(user.id),
+    getPassUiState(user, { refresh: true }),
   ]);
 
   if (!site || (site.ownerId !== user.id && user.role !== "ADMIN")) {
@@ -80,6 +82,7 @@ export default async function SiteEditorPage({ params, searchParams }: PageProps
       initialSite={initialData}
       currentHost={currentHost}
       aiSummary={aiSummary}
+      initialPass={pass}
       initialTab={initialTab}
     />
   );

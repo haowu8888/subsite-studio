@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { listUsersForAdmin } from "@/lib/admin-users";
+import { getPassUiState } from "@/lib/pass/ui";
 import { Navbar } from "@/components/Navbar";
 import { AdminUsersClient } from "@/components/dashboard/AdminUsersClient";
 
@@ -15,11 +16,14 @@ export default async function AdminUsersPage() {
     redirect("/dashboard");
   }
 
-  const serializedUsers = await listUsersForAdmin();
+  const [serializedUsers, pass] = await Promise.all([
+    listUsersForAdmin(),
+    getPassUiState(user),
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
       <AdminUsersClient
         initialUsers={serializedUsers}
         currentUserId={user.id}

@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   Check,
   Code2,
+  Coins,
   Copy,
   Cpu,
   Edit3,
@@ -23,11 +24,14 @@ import {
   Lock,
   Plus,
   Power,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import type { PassUiState } from "@/lib/pass/ui";
+import { usePassBalance } from "@/components/pass/usePassBalance";
 
 interface SiteCardItem {
   id: string;
@@ -60,7 +64,9 @@ interface DashboardClientProps {
   aiSummary: {
     providerName: string;
     model: string;
+    source: "user" | "platform";
   } | null;
+  initialPass?: PassUiState | null;
   pendingApprovalCount?: number;
   openReportCount?: number;
 }
@@ -70,9 +76,12 @@ export function DashboardClient({
   initialSites,
   currentHost,
   aiSummary,
+  initialPass,
   pendingApprovalCount = 0,
   openReportCount = 0,
 }: DashboardClientProps) {
+  const { passState, refreshing: refreshingPass, refresh: refreshPass } =
+    usePassBalance(initialPass);
   const [sites, setSites] = useState<SiteCardItem[]>(initialSites);
   const [copiedKey, setCopiedKey] = useState<string>("");
   const [busyId, setBusyId] = useState<string>("");
@@ -245,6 +254,32 @@ export function DashboardClient({
               <Flag className="w-4 h-4" />
               <span>待处理举报 ({openReportCount})</span>
             </Link>
+          )}
+          {passState?.enabled && passState.links && (
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl border border-amber-200 bg-amber-50/90 text-amber-900 text-xs sm:text-sm font-semibold">
+              <Coins className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="tabular-nums">余额：{passState.balance} 点</span>
+              <button
+                type="button"
+                onClick={() => void refreshPass()}
+                disabled={refreshingPass}
+                title="刷新通行证点数余额"
+                className="p-1 rounded-lg hover:bg-amber-100 text-amber-700 transition disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${refreshingPass ? "animate-spin" : ""}`}
+                />
+              </button>
+              <a
+                href={passState.links.shopUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition"
+              >
+                <span>充值 / 兑换</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
           )}
           <Link
             href="/dashboard/settings"

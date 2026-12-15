@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { extractSubdomain, RESERVED_SLUGS } from "@/lib/domain";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session";
 
-// 只有平台后台页面禁止被嵌入 iframe，子站本身允许被嵌入
-const NO_FRAME_PREFIXES = ["/dashboard", "/login", "/register", "/forgot-password"];
+// 只有平台后台与认证页面禁止被嵌入 iframe，子站本身允许被嵌入
+const NO_FRAME_PREFIXES = ["/dashboard", "/login", "/register", "/forgot-password", "/auth"];
 
 function withSlugHeader(req: NextRequest, slug: string, rewritePath?: string) {
   const headers = new Headers(req.headers);

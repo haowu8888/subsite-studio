@@ -29,6 +29,7 @@ export interface InitialSiteData {
 export interface AiSummary {
   providerName: string;
   model: string;
+  source: "user" | "platform";
 }
 
 // 工作台左侧面板 Tab 与预览尺寸

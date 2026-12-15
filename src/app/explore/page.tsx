@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
+import { getPassUiState } from "@/lib/pass/ui";
 import { prisma } from "@/lib/prisma";
 import { TEMPLATE_LIST } from "@/lib/templates";
 import { getPlatformBaseUrl, isValidTemplateKey, serializeJsonLd } from "@/lib/seo";
@@ -102,6 +103,7 @@ export default async function ExplorePage({ searchParams }: PageProps) {
   ]);
   const currentHost = hdrs.get("host") || "localhost:3000";
   const origin = getPlatformBaseUrl(currentHost);
+  const pass = await getPassUiState(user);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -117,7 +119,7 @@ export default async function ExplorePage({ searchParams }: PageProps) {
           }),
         }}
       />
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-10 w-full flex-1">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">

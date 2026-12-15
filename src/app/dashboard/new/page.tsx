@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAiSummary } from "@/lib/ai-config";
 import { normalizeSlug } from "@/lib/domain";
+import { getPassUiState } from "@/lib/pass/ui";
 import { isValidTemplateKey } from "@/lib/seo";
 import { Navbar } from "@/components/Navbar";
 import { NewSiteWizard } from "@/components/dashboard/NewSiteWizard";
@@ -44,11 +45,14 @@ export default async function NewSitePage({ searchParams }: PageProps) {
     slugPreVerified = true;
   }
 
-  const aiSummary = await getAiSummary(user.id);
+  const [aiSummary, pass] = await Promise.all([
+    getAiSummary(user.id),
+    getPassUiState(user, { refresh: true }),
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
       <NewSiteWizard
         initialSlug={defaultSlug}
         slugPreVerified={slugPreVerified}
@@ -64,6 +68,7 @@ export default async function NewSitePage({ searchParams }: PageProps) {
         }
         currentHost={currentHost}
         aiSummary={aiSummary}
+        initialPass={pass}
       />
     </div>
   );

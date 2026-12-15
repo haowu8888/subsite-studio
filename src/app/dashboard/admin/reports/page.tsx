@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { listReportsForAdmin } from "@/lib/site-reports";
+import { getPassUiState } from "@/lib/pass/ui";
 import { Navbar } from "@/components/Navbar";
 import { AdminReportsClient } from "@/components/dashboard/AdminReportsClient";
 
@@ -15,11 +16,14 @@ export default async function AdminReportsPage() {
     redirect("/dashboard");
   }
 
-  const reports = await listReportsForAdmin();
+  const [reports, pass] = await Promise.all([
+    listReportsForAdmin(),
+    getPassUiState(user),
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
       <AdminReportsClient initialReports={reports} />
     </div>
   );

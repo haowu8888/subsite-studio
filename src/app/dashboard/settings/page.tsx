@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { maskApiKey } from "@/lib/ai-generator";
 import { safeInternalPath } from "@/lib/domain";
+import { getPassUiState } from "@/lib/pass/ui";
 import { decryptSecret } from "@/lib/secret-box";
 import { Navbar } from "@/components/Navbar";
 import { AiSettingsClient } from "@/components/dashboard/AiSettingsClient";
@@ -17,9 +18,12 @@ export default async function AiSettingsPage({ searchParams }: PageProps) {
     redirect("/login?next=/dashboard/settings");
   }
 
-  const cfg = await prisma.userAiConfig.findUnique({
-    where: { userId: user.id },
-  });
+  const [cfg, pass] = await Promise.all([
+    prisma.userAiConfig.findUnique({
+      where: { userId: user.id },
+    }),
+    getPassUiState(user),
+  ]);
 
   const apiKey = cfg ? decryptSecret(cfg.apiKey) : "";
   const initialConfig =
@@ -35,10 +39,11 @@ export default async function AiSettingsPage({ searchParams }: PageProps) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar user={user} />
+      <Navbar user={user} pass={pass} />
       <AiSettingsClient
         initialConfig={initialConfig}
         returnTo={safeInternalPath(sp.returnTo, "")}
+        passEnabled={pass.enabled}
       />
     </div>
   );

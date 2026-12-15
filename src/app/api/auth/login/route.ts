@@ -8,6 +8,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { badJson, getClientIp, readJson, tooManyRequests } from "@/lib/http";
+import { isPassEnabled } from "@/lib/pass";
 import {
   isRateLimited,
   rateLimit,
@@ -23,6 +24,12 @@ const MAX_FAILS_PER_EMAIL = 100;
 const EMAIL_FAIL_WINDOW = 60 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
+  if (isPassEnabled()) {
+    return NextResponse.json(
+      { error: "已启用 Haowu 通行证统一登录，请使用通行证登录", code: "PASS_ENABLED" },
+      { status: 410 }
+    );
+  }
   const ip = getClientIp(req);
   const ipWait = await rateLimit(`login:ip:${ip}`, 30, FAIL_WINDOW);
   if (ipWait) return tooManyRequests(ipWait);

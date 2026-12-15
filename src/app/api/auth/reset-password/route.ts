@@ -5,8 +5,15 @@ import { badJson, getClientIp, readJson, tooManyRequests } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 import { consumeEmailCode } from "@/lib/email-code";
 import { isMailEnabled } from "@/lib/mailer";
+import { isPassEnabled } from "@/lib/pass";
 
 export async function POST(req: NextRequest) {
+  if (isPassEnabled()) {
+    return NextResponse.json(
+      { error: "已启用 Haowu 通行证统一登录，请前往通行证找回密码", code: "PASS_ENABLED" },
+      { status: 410 }
+    );
+  }
   if (!isMailEnabled()) {
     return NextResponse.json({ error: "平台未开启邮件服务" }, { status: 503 });
   }
