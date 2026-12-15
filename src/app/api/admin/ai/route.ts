@@ -3,8 +3,10 @@ import { requireAdminUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { maskApiKey } from "@/lib/ai-generator";
 import {
+  DEFAULT_PLATFORM_AI_POINTS,
   getPlatformAiAdminState,
   getPlatformDbConfig,
+  parsePlatformAiPoints,
   validateAiConfigInput,
 } from "@/lib/ai-config";
 import { badJson, readJson } from "@/lib/http";
@@ -47,6 +49,14 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
 
+    const pointsResult = parsePlatformAiPoints(
+      body.pointsPerGenerate,
+      existing?.pointsPerGenerate ?? DEFAULT_PLATFORM_AI_POINTS
+    );
+    if (!pointsResult.ok) {
+      return NextResponse.json({ error: pointsResult.error }, { status: 400 });
+    }
+
     const { providerName, baseUrl, model, apiKey } = validated.data;
     const saved = await prisma.platformAiConfig.upsert({
       where: { id: "default" },
@@ -55,6 +65,7 @@ export async function PUT(req: NextRequest) {
         baseUrl,
         model,
         apiKey: encryptSecret(apiKey),
+        pointsPerGenerate: pointsResult.value,
       },
       create: {
         id: "default",
@@ -62,6 +73,7 @@ export async function PUT(req: NextRequest) {
         baseUrl,
         model,
         apiKey: encryptSecret(apiKey),
+        pointsPerGenerate: pointsResult.value,
       },
     });
 
@@ -72,6 +84,7 @@ export async function PUT(req: NextRequest) {
         baseUrl: saved.baseUrl,
         model: saved.model,
         maskedKey: maskApiKey(apiKey),
+        pointsPerGenerate: saved.pointsPerGenerate,
         updatedAt: saved.updatedAt.toISOString(),
       },
     });

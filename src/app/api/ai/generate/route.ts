@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { generateSiteByAi } from "@/lib/ai-generator";
-import { resolveAiCredentials } from "@/lib/ai-config";
+import { getPlatformAiPointCost, resolveAiCredentials } from "@/lib/ai-config";
 import { badJson, readJson, tooManyRequests } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 import { checkPublicHttpUrl } from "@/lib/url-guard";
 import {
   chargePassForAi,
   getPassLinks,
-  getPlatformAiPointCost,
   isPassEnabled,
   PassClientError,
   refundPassForAi,
@@ -37,9 +36,14 @@ export async function POST(req: NextRequest) {
   }
 
   const passEnabled = isPassEnabled();
-  const usePassBilling = passEnabled && aiConfig.source === "platform";
+  const platformPointCost =
+    passEnabled && aiConfig.source === "platform"
+      ? await getPlatformAiPointCost()
+      : 0;
+  const usePassBilling =
+    passEnabled && aiConfig.source === "platform" && platformPointCost > 0;
 
-  // 未接入通行证时，平台默认模型沿用每天 10 次免费额度；用户自有模型始终按小时限流且不扣点数
+  // 未接入通行证或后台将平台模型设为 0 点（免费）时，平台默认模型沿用每天 10 次免费额度；用户自有模型始终按小时限流且不扣点数
   if (!usePassBilling) {
     const wait =
       aiConfig.source === "platform"
@@ -88,7 +92,7 @@ export async function POST(req: NextRequest) {
     null;
 
   if (usePassBilling) {
-    const cost = getPlatformAiPointCost();
+    const cost = platformPointCost;
     const note = siteName
       ? `AI 生成子站：${siteName}`
       : `AI 生成子站（${outputMode === "CUSTOM_HTML" ? "HTML" : "模板"}）`;

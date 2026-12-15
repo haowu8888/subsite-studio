@@ -2,7 +2,6 @@ export {
   getPassConfig,
   getPassLinks,
   getPassRedirectUri,
-  getPlatformAiPointCost,
   isPassEnabled,
   resolvePassAppOrigin,
   type PassConfig,

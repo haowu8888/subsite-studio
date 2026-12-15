@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
+import { getPlatformAiPointCost } from "@/lib/ai-config";
 import {
   getPassLinks,
-  getPlatformAiPointCost,
   isPassEnabled,
   refreshPassBalance,
 } from "@/lib/pass";
@@ -18,7 +18,10 @@ export async function GET() {
     return NextResponse.json({ user, pass: null });
   }
 
-  const { balance, stale, linked } = await refreshPassBalance(user.id);
+  const [{ balance, stale, linked }, pointCost] = await Promise.all([
+    refreshPassBalance(user.id),
+    getPlatformAiPointCost(),
+  ]);
   return NextResponse.json({
     user: { ...user, pointsBalance: balance },
     pass: {
@@ -26,7 +29,7 @@ export async function GET() {
       balance,
       stale,
       linked,
-      pointCost: getPlatformAiPointCost(),
+      pointCost,
       links: getPassLinks(),
     },
   });

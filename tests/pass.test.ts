@@ -7,7 +7,6 @@ import {
   createPassClient,
   getPassConfig,
   getPassLinks,
-  getPlatformAiPointCost,
   isPassEnabled,
   migrateApprovedUsersToPass,
   PassClientError,
@@ -23,7 +22,6 @@ const PASS_ENV_KEYS = [
   "PASS_URL",
   "PASS_CLIENT_ID",
   "PASS_CLIENT_SECRET",
-  "PASS_PLATFORM_AI_POINTS",
 ] as const;
 
 const createdUserIds: string[] = [];
@@ -80,7 +78,6 @@ describe("Pass 配置解析", () => {
     expect(isPassEnabled()).toBe(false);
     expect(getPassConfig()).toBeNull();
     expect(getPassLinks()).toBeNull();
-    expect(getPlatformAiPointCost()).toBe(0);
   });
 
   it("只配置部分变量时抛错", () => {
@@ -88,32 +85,21 @@ describe("Pass 配置解析", () => {
     expect(() => getPassConfig()).toThrow("必须同时配置或同时留空");
   });
 
-  it("完整配置时规范化 URL、链接与单次点数", () => {
+  it("完整配置时规范化 URL 与链接", () => {
     process.env.PASS_URL = "https://pass.haowu.fun///";
     process.env.PASS_CLIENT_ID = "website";
     process.env.PASS_CLIENT_SECRET = "secret-123";
-    process.env.PASS_PLATFORM_AI_POINTS = "3";
 
     expect(isPassEnabled()).toBe(true);
     expect(getPassConfig()).toEqual({
       url: "https://pass.haowu.fun",
       clientId: "website",
       clientSecret: "secret-123",
-      platformAiPoints: 3,
     });
     expect(getPassLinks()).toEqual({
       centerUrl: "https://pass.haowu.fun/",
       shopUrl: "https://pass.haowu.fun/#shop",
     });
-    expect(getPlatformAiPointCost()).toBe(3);
-  });
-
-  it("PASS_PLATFORM_AI_POINTS 非法时抛错", () => {
-    process.env.PASS_URL = "https://pass.haowu.fun";
-    process.env.PASS_CLIENT_ID = "website";
-    process.env.PASS_CLIENT_SECRET = "secret-123";
-    process.env.PASS_PLATFORM_AI_POINTS = "0";
-    expect(() => getPassConfig()).toThrow("正整数");
   });
 });
 
@@ -252,7 +238,6 @@ describe("Pass 扣费、退回与余额刷新", () => {
         url: "https://pass.example.com",
         clientId: "website",
         clientSecret: "sec",
-        platformAiPoints: 1,
       },
       async (input, init) => {
         const url = String(input);
@@ -337,7 +322,6 @@ describe("Pass 扣费、退回与余额刷新", () => {
         url: "https://pass.example.com",
         clientId: "website",
         clientSecret: "sec",
-        platformAiPoints: 1,
       },
       async () =>
         new Response(

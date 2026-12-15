@@ -1,6 +1,6 @@
+import { getPlatformAiPointCost } from "@/lib/ai-config";
 import {
   getPassLinks,
-  getPlatformAiPointCost,
   isPassEnabled,
   refreshPassBalance,
   type PassLinks,
@@ -31,7 +31,7 @@ export async function getPassUiState(
   }
 
   const links = getPassLinks();
-  const pointCost = getPlatformAiPointCost();
+  const pointCost = await getPlatformAiPointCost();
 
   if (!user) {
     return {

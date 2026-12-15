@@ -29,7 +29,6 @@ stages:
           NPM_REGISTRY: https://registry.npmmirror.com
           PASS_URL: https://pass.haowu.fun
           PASS_CLIENT_ID: subsite
-          PASS_PLATFORM_AI_POINTS: "1"
         steps:
           - name: 检查配置
             run: |
@@ -118,7 +117,6 @@ stages:
                   echo "PASS_URL=$PASS_URL"
                   echo "PASS_CLIENT_ID=$PASS_CLIENT_ID"
                   echo "PASS_CLIENT_SECRET=$SUBSITE_PASS_SECRET"
-                  echo "PASS_PLATFORM_AI_POINTS=${PASS_PLATFORM_AI_POINTS:-1}"
                 fi
                 for k in NEXT_PUBLIC_ANALYTICS_SCRIPT_URL NEXT_PUBLIC_ANALYTICS_WEBSITE_ID NEXT_PUBLIC_BAIDU_TONGJI_ID; do
                   src_k="SUBSITE_${k#NEXT_PUBLIC_}"

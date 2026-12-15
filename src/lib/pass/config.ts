@@ -6,22 +6,11 @@ export interface PassConfig {
   url: string;
   clientId: string;
   clientSecret: string;
-  platformAiPoints: number;
 }
 
 export interface PassLinks {
   centerUrl: string;
   shopUrl: string;
-}
-
-function parsePositiveInt(raw: string | undefined, fallback: number, name: string): number {
-  const value = (raw || "").trim();
-  if (!value) return fallback;
-  const n = Number(value);
-  if (!Number.isSafeInteger(n) || n < 1 || n > 10000) {
-    throw new Error(`${name} 必须为 1–10000 的正整数`);
-  }
-  return n;
 }
 
 /**
@@ -55,11 +44,6 @@ export function getPassConfig(): PassConfig | null {
     url: urlRaw,
     clientId,
     clientSecret,
-    platformAiPoints: parsePositiveInt(
-      process.env.PASS_PLATFORM_AI_POINTS,
-      1,
-      "PASS_PLATFORM_AI_POINTS"
-    ),
   };
 }
 
@@ -74,10 +58,6 @@ export function getPassLinks(): PassLinks | null {
     centerUrl: `${cfg.url}/`,
     shopUrl: `${cfg.url}/#shop`,
   };
-}
-
-export function getPlatformAiPointCost(): number {
-  return getPassConfig()?.platformAiPoints ?? 0;
 }
 
 /**

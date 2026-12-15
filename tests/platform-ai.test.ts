@@ -2,6 +2,8 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { hashPassword } from "@/lib/auth";
 import {
   getPlatformAiAdminState,
+  getPlatformAiPointCost,
+  parsePlatformAiPoints,
   resolveAiCredentials,
   resolvePlatformAiCredentials,
   validateAiConfigInput,
@@ -53,6 +55,7 @@ describe("平台默认 AI 模型配置解析", () => {
         baseUrl: "https://api.deepseek.com/v1",
         apiKey: encryptSecret("sk-db-abcdefghij"),
         model: "deepseek-chat",
+        pointsPerGenerate: 3,
       },
     });
 
@@ -64,11 +67,23 @@ describe("平台默认 AI 模型配置解析", () => {
       baseUrl: "https://api.deepseek.com/v1",
       model: "deepseek-chat",
     });
+    expect(await getPlatformAiPointCost()).toBe(3);
 
     const adminState = await getPlatformAiAdminState();
     expect(adminState.savedConfig?.model).toBe("deepseek-chat");
+    expect(adminState.savedConfig?.pointsPerGenerate).toBe(3);
     expect(adminState.savedConfig?.maskedKey).toMatch(/^sk-db••••••••/);
     expect(adminState.envFallback?.model).toBe("gpt-4o-mini");
+  });
+
+  it("未配置数据库时默认消耗 1 点，并支持 0–10000 点数校验", async () => {
+    expect(await getPlatformAiPointCost()).toBe(1);
+    expect(parsePlatformAiPoints(0)).toEqual({ ok: true, value: 0 });
+    expect(parsePlatformAiPoints(5)).toEqual({ ok: true, value: 5 });
+    expect(parsePlatformAiPoints("")).toEqual({ ok: true, value: 1 });
+    expect(parsePlatformAiPoints(-1).ok).toBe(false);
+    expect(parsePlatformAiPoints(1.5).ok).toBe(false);
+    expect(parsePlatformAiPoints(10001).ok).toBe(false);
   });
 
   it("用户自有模型优先于平台默认模型", async () => {

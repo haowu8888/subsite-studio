@@ -30,6 +30,15 @@ export function PassBillingHint({
     );
   }
 
+  if (passState.pointCost <= 0) {
+    return (
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-xl px-3 py-2">
+        <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+        <span>当前平台默认模型免费使用，不消耗通行证点数。</span>
+      </div>
+    );
+  }
+
   const insufficient = passState.balance < passState.pointCost;
 
   return (

@@ -17,7 +17,28 @@ export interface SavedAiConfigSummary {
   baseUrl: string;
   model: string;
   maskedKey: string;
+  pointsPerGenerate?: number;
   updatedAt: string;
+}
+
+export const DEFAULT_PLATFORM_AI_POINTS = 1;
+export const MAX_PLATFORM_AI_POINTS = 10000;
+
+export function parsePlatformAiPoints(
+  raw: unknown,
+  fallback = DEFAULT_PLATFORM_AI_POINTS
+): { ok: true; value: number } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === "") {
+    return { ok: true, value: fallback };
+  }
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n < 0 || n > MAX_PLATFORM_AI_POINTS) {
+    return {
+      ok: false,
+      error: `每次生成消耗点数必须为 0–${MAX_PLATFORM_AI_POINTS} 的整数`,
+    };
+  }
+  return { ok: true, value: n };
 }
 
 export interface EnvAiFallbackSummary {
@@ -46,6 +67,7 @@ export async function getPlatformDbConfig(): Promise<{
   baseUrl: string;
   model: string;
   apiKey: string;
+  pointsPerGenerate: number;
   updatedAt: Date;
 } | null> {
   const cfg = await prisma.platformAiConfig.findUnique({
@@ -59,8 +81,18 @@ export async function getPlatformDbConfig(): Promise<{
     baseUrl: cfg.baseUrl,
     model: cfg.model,
     apiKey,
+    pointsPerGenerate: cfg.pointsPerGenerate,
     updatedAt: cfg.updatedAt,
   };
+}
+
+/** 读取后台配置的平台默认模型每次生成消耗点数（未配置时默认 1） */
+export async function getPlatformAiPointCost(): Promise<number> {
+  const cfg = await prisma.platformAiConfig.findUnique({
+    where: { id: "default" },
+    select: { pointsPerGenerate: true },
+  });
+  return cfg ? cfg.pointsPerGenerate : DEFAULT_PLATFORM_AI_POINTS;
 }
 
 export async function resolvePlatformAiCredentials(): Promise<AiCredentials | null> {
@@ -125,6 +157,7 @@ export async function getPlatformAiAdminState(): Promise<{
           baseUrl: dbCfg.baseUrl,
           model: dbCfg.model,
           maskedKey: maskApiKey(dbCfg.apiKey),
+          pointsPerGenerate: dbCfg.pointsPerGenerate,
           updatedAt: dbCfg.updatedAt.toISOString(),
         }
       : null,

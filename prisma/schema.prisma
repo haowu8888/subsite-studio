@@ -58,12 +58,13 @@ model UserAiConfig {
 }
 
 model PlatformAiConfig {
-  id           String   @id @default("default")
-  providerName String   @default("平台默认模型")
-  baseUrl      String   @default("https://api.openai.com/v1")
-  apiKey       String
-  model        String   @default("gpt-4o-mini")
-  updatedAt    DateTime @updatedAt
+  id                String   @id @default("default")
+  providerName      String   @default("平台默认模型")
+  baseUrl           String   @default("https://api.openai.com/v1")
+  apiKey            String
+  model             String   @default("gpt-4o-mini")
+  pointsPerGenerate Int      @default(1)
+  updatedAt         DateTime @updatedAt
 }
 
 model Site {

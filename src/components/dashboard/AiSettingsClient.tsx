@@ -19,6 +19,7 @@ interface SavedAiConfigSummary {
   baseUrl: string;
   model: string;
   maskedKey: string;
+  pointsPerGenerate?: number;
   updatedAt: string;
 }
 
@@ -113,6 +114,9 @@ export function AiSettingsClient({
       (isAdminMode && envFallback ? envFallback.model : PROVIDER_PRESETS[0].model)
   );
   const [apiKey, setApiKey] = useState("");
+  const [pointsPerGenerate, setPointsPerGenerate] = useState(
+    String(initialConfig?.pointsPerGenerate ?? pointCost)
+  );
 
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -176,6 +180,9 @@ export function AiSettingsClient({
           baseUrl,
           model,
           apiKey: apiKey.trim(),
+          ...(isAdminMode && passEnabled
+            ? { pointsPerGenerate: Number(pointsPerGenerate) }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -183,6 +190,9 @@ export function AiSettingsClient({
         setFeedback({ type: "err", text: data.error || "保存失败" });
       } else {
         setSavedConfig(data.config);
+        if (typeof data.config?.pointsPerGenerate === "number") {
+          setPointsPerGenerate(String(data.config.pointsPerGenerate));
+        }
         setApiKey("");
         setFeedback({
           type: "ok",
@@ -259,7 +269,7 @@ export function AiSettingsClient({
               <p className="text-sm text-slate-500 mt-1">
                 {isAdminMode
                   ? passEnabled
-                    ? `为未自配模型的用户提供平台默认 AI 建站能力（每次生成扣除通行证 ${pointCost} 点，失败自动退回；优先于 .env 环境变量生效）`
+                    ? "为未自配模型的用户提供平台默认 AI 建站能力，可在此直接配置模型接口与每次生成消耗的通行证点数（失败自动退回；优先于 .env 环境变量生效）"
                     : "为未自配模型的用户提供平台默认 AI 建站能力（每人每天限 10 次；优先于 .env 环境变量生效）"
                   : passEnabled
                   ? "统一管理当前账号用于「AI 一键建站」与「编辑器 AI 重塑」的大语言模型接口（配置自己的模型密钥不消耗通行证点数）"
@@ -271,7 +281,14 @@ export function AiSettingsClient({
           {savedConfig ? (
             <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold shrink-0">
               <CheckCircle2 className="w-4 h-4" />
-              <span>已配置：{savedConfig.model}</span>
+              <span>
+                已配置：{savedConfig.model}
+                {isAdminMode && passEnabled
+                  ? savedConfig.pointsPerGenerate === 0
+                    ? " · 免费"
+                    : ` · ${savedConfig.pointsPerGenerate ?? pointCost} 点/次`
+                  : ""}
+              </span>
             </div>
           ) : isAdminMode && activeEnvFallback ? (
             <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 text-xs font-semibold shrink-0">
@@ -402,6 +419,32 @@ export function AiSettingsClient({
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none text-sm font-mono"
             />
           </div>
+
+          {isAdminMode && passEnabled && (
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                每次 AI 生成消耗通行证点数 *
+              </label>
+              <div className="flex items-center gap-3">
+                <input
+                  type="number"
+                  min={0}
+                  max={10000}
+                  step={1}
+                  required
+                  value={pointsPerGenerate}
+                  onChange={(e) => setPointsPerGenerate(e.target.value)}
+                  className="w-36 px-4 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 outline-none text-sm font-mono tabular-nums"
+                />
+                <span className="text-sm text-slate-600 font-medium">点 / 次</span>
+              </div>
+              <p className="text-xs text-slate-400 mt-1.5">
+                未配置自有模型的用户每次使用平台默认模型生成或重塑子站时扣除；设为{" "}
+                <code className="font-mono">0</code>{" "}
+                表示免费使用（沿用每天 10 次上限）。生成失败会自动退回点数；用户配置自己的 AI 模型始终不扣点数。
+              </p>
+            </div>
+          )}
 
           {feedback && (
             <div
