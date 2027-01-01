@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getAiSummary } from "@/lib/ai-config";
 import { getPassUiState } from "@/lib/pass/ui";
+import { isMailEnabled } from "@/lib/mailer";
+import { getRootHostname } from "@/lib/domain";
 import { SiteEditorClient } from "@/components/editor/SiteEditorClient";
 import {
   parseContentConfig,
@@ -65,6 +67,9 @@ export default async function SiteEditorPage({ params, searchParams }: PageProps
     aiPrompt: site.aiPrompt,
     published: site.published,
     showInExplore: site.showInExplore,
+    customDomain: site.customDomain || "",
+    notifyEmail: site.notifyEmail,
+    notifyWebhookUrl: site.notifyWebhookUrl || "",
     views: site.views,
     hasPassword: Boolean(site.accessPasswordHash),
     leads: site.leads.map((l) => ({
@@ -81,6 +86,8 @@ export default async function SiteEditorPage({ params, searchParams }: PageProps
     <SiteEditorClient
       initialSite={initialData}
       currentHost={currentHost}
+      rootHostname={getRootHostname()}
+      mailEnabled={isMailEnabled()}
       aiSummary={aiSummary}
       initialPass={pass}
       initialTab={initialTab}

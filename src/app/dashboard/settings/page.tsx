@@ -19,7 +19,12 @@ interface PageProps {
   searchParams: Promise<{ returnTo?: string; tab?: string }>;
 }
 
-function resolveTab(raw: string | undefined, isAdmin: boolean): SettingsTabKey {
+function resolveTab(
+  raw: string | undefined,
+  isAdmin: boolean,
+  passEnabled: boolean
+): SettingsTabKey {
+  if (raw === "ledger" && passEnabled) return "ledger";
   if (!isAdmin) return "personal";
   if (raw === "platform" || raw === "billing") return raw;
   return "personal";
@@ -58,7 +63,7 @@ export default async function AiSettingsPage({ searchParams }: PageProps) {
       <Navbar user={user} pass={pass} />
       <SettingsWorkbenchClient
         isAdmin={isAdmin}
-        initialTab={resolveTab(sp.tab, isAdmin)}
+        initialTab={resolveTab(sp.tab, isAdmin, pass.enabled)}
         returnTo={safeInternalPath(sp.returnTo, "")}
         passEnabled={pass.enabled}
         passLinks={pass.links}

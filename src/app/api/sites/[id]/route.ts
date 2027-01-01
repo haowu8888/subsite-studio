@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser, hashPassword } from "@/lib/auth";
-import { normalizeSlug, validateSlug } from "@/lib/domain";
+import {
+  normalizeCustomDomain,
+  normalizeSlug,
+  validateCustomDomain,
+  validateSlug,
+} from "@/lib/domain";
 import { badJson, readJson } from "@/lib/http";
 import {
   checkCustomHtml,
@@ -9,6 +14,8 @@ import {
   parseConfigField,
   SITE_LIMITS,
 } from "@/lib/site-input";
+import { createSiteRevision } from "@/lib/site-revisions";
+import { checkPublicHttpUrl } from "@/lib/url-guard";
 
 function invalid(error: string) {
   return NextResponse.json({ error }, { status: 400 });
@@ -37,7 +44,10 @@ export async function GET(_req: NextRequest, context: RouteContext) {
   });
 
   if (!site || (site.ownerId !== user.id && user.role !== "ADMIN")) {
-    return NextResponse.json({ error: "未找到该子网站或无权限访问" }, { status: 404 });
+    return NextResponse.json(
+      { error: "未找到该子网站或无权限访问" },
+      { status: 404 }
+    );
   }
 
   return NextResponse.json({ site });
@@ -52,7 +62,10 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   const existing = await prisma.site.findUnique({ where: { id } });
   if (!existing || (existing.ownerId !== user.id && user.role !== "ADMIN")) {
-    return NextResponse.json({ error: "未找到该子网站或无权限修改" }, { status: 404 });
+    return NextResponse.json(
+      { error: "未找到该子网站或无权限修改" },
+      { status: 404 }
+    );
   }
 
   try {
@@ -86,7 +99,9 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       }
     }
     if (typeof body.description === "string") {
-      data.description = body.description.trim().slice(0, SITE_LIMITS.description);
+      data.description = body.description
+        .trim()
+        .slice(0, SITE_LIMITS.description);
     }
     if (typeof body.favicon === "string" && body.favicon.trim()) {
       data.favicon = body.favicon.trim().slice(0, SITE_LIMITS.favicon);
@@ -124,6 +139,43 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     if (typeof body.showInExplore === "boolean") {
       data.showInExplore = body.showInExplore;
     }
+    // 自定义独立域名：传空串表示解绑
+    if (typeof body.customDomain === "string") {
+      const normalized = normalizeCustomDomain(body.customDomain);
+      if (!normalized) {
+        data.customDomain = null;
+      } else {
+        const check = validateCustomDomain(normalized);
+        if (!check.valid) {
+          return invalid(check.error || "自定义域名格式不正确");
+        }
+        if (normalized !== existing.customDomain) {
+          const conflict = await prisma.site.findUnique({
+            where: { customDomain: normalized },
+            select: { id: true },
+          });
+          if (conflict && conflict.id !== existing.id) {
+            return NextResponse.json(
+              { error: "该自定义域名已被其他站点绑定" },
+              { status: 409 }
+            );
+          }
+        }
+        data.customDomain = normalized;
+      }
+    }
+    // 新留言通知设置
+    if (typeof body.notifyEmail === "boolean") {
+      data.notifyEmail = body.notifyEmail;
+    }
+    if (typeof body.notifyWebhookUrl === "string") {
+      const webhook = body.notifyWebhookUrl.trim().slice(0, 500);
+      if (webhook) {
+        const urlErr = await checkPublicHttpUrl(webhook);
+        if (urlErr) return invalid(`Webhook 地址无效：${urlErr}`);
+      }
+      data.notifyWebhookUrl = webhook;
+    }
     // 访问密码：传空串表示取消密码
     if (typeof body.accessPassword === "string") {
       const pwd = body.accessPassword;
@@ -131,6 +183,27 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         return invalid("访问密码需要 6–64 个字符");
       }
       data.accessPasswordHash = pwd ? hashPassword(pwd) : "";
+    }
+
+    // 内容 / 主题 / HTML 发生实质变化时，先把旧状态存一条历史快照
+    const contentChanged =
+      (data.name !== undefined && data.name !== existing.name) ||
+      (data.mode !== undefined && data.mode !== existing.mode) ||
+      (data.templateKey !== undefined &&
+        data.templateKey !== existing.templateKey) ||
+      (data.themeConfig !== undefined &&
+        data.themeConfig !== existing.themeConfig) ||
+      (data.contentConfig !== undefined &&
+        data.contentConfig !== existing.contentConfig) ||
+      (data.customHtml !== undefined &&
+        data.customHtml !== existing.customHtml);
+
+    if (contentChanged) {
+      const label =
+        typeof body.revisionLabel === "string" && body.revisionLabel.trim()
+          ? body.revisionLabel.trim()
+          : "保存前备份";
+      await createSiteRevision(existing, label).catch(() => {});
     }
 
     const { accessPasswordHash, ...updated } = await prisma.site.update({
@@ -159,7 +232,10 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   const existing = await prisma.site.findUnique({ where: { id } });
   if (!existing || (existing.ownerId !== user.id && user.role !== "ADMIN")) {
-    return NextResponse.json({ error: "未找到该子网站或无权限删除" }, { status: 404 });
+    return NextResponse.json(
+      { error: "未找到该子网站或无权限删除" },
+      { status: 404 }
+    );
   }
 
   await prisma.site.delete({ where: { id } });

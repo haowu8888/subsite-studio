@@ -290,6 +290,12 @@ export function DashboardClient({
                   className={`w-3.5 h-3.5 ${refreshingPass ? "animate-spin" : ""}`}
                 />
               </button>
+              <Link
+                href="/dashboard/settings?tab=ledger"
+                className="px-2 py-1 rounded-lg hover:bg-amber-100 text-amber-800 text-xs font-medium transition"
+              >
+                账单
+              </Link>
               <a
                 href={passState.links.shopUrl}
                 target="_blank"
@@ -372,9 +378,12 @@ export function DashboardClient({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+        <Link
+          href="/dashboard/leads"
+          className="bg-white border border-slate-200/80 hover:border-indigo-300 rounded-2xl p-5 shadow-sm transition block"
+        >
           <div className="text-xs font-medium text-slate-500 flex items-center justify-between">
-            <span>收到访客留言</span>
+            <span>收到访客留言 →</span>
             <Inbox className="w-4 h-4 text-amber-500" />
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2 flex items-baseline gap-2">
@@ -385,7 +394,7 @@ export function DashboardClient({
               </span>
             )}
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* 搜索与状态筛选栏 */}

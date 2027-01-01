@@ -185,6 +185,44 @@ export function ContentItemsSection({
                 className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-mono"
               />
             </div>
+
+            <div className="grid grid-cols-3 gap-2 items-center">
+              <input
+                type="text"
+                value={item.category || ""}
+                onChange={(e) => {
+                  const next = [...content.items];
+                  next[idx] = { ...item, category: e.target.value };
+                  setContent({ ...content, items: next });
+                }}
+                placeholder="分类(导航/议程)"
+                className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px]"
+              />
+              <input
+                type="url"
+                value={item.imageUrl || ""}
+                onChange={(e) => {
+                  const next = [...content.items];
+                  next[idx] = { ...item, imageUrl: e.target.value };
+                  setContent({ ...content, items: next });
+                }}
+                placeholder="配图 URL (可选)"
+                className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-mono"
+              />
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none justify-end">
+                <input
+                  type="checkbox"
+                  checked={Boolean(item.featured)}
+                  onChange={(e) => {
+                    const next = [...content.items];
+                    next[idx] = { ...item, featured: e.target.checked };
+                    setContent({ ...content, items: next });
+                  }}
+                  className="rounded border-slate-300 text-indigo-600"
+                />
+                <span>高亮推荐</span>
+              </label>
+            </div>
           </div>
         ))}
       </div>

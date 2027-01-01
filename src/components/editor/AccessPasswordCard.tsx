@@ -6,6 +6,7 @@ import { Loader2, Lock, LockOpen } from "lucide-react";
 interface AccessPasswordCardProps {
   siteId: string;
   initialHasPassword: boolean;
+  onChange?: (hasPassword: boolean) => void;
   notify: (type: "ok" | "err", text: string) => void;
 }
 
@@ -13,6 +14,7 @@ interface AccessPasswordCardProps {
 export function AccessPasswordCard({
   siteId,
   initialHasPassword,
+  onChange,
   notify,
 }: AccessPasswordCardProps) {
   const [hasPassword, setHasPassword] = useState(initialHasPassword);
@@ -32,7 +34,9 @@ export function AccessPasswordCard({
         notify("err", data.error || "设置失败");
         return;
       }
-      setHasPassword(Boolean(next));
+      const enabled = Boolean(next);
+      setHasPassword(enabled);
+      onChange?.(enabled);
       setPassword("");
       notify("ok", next ? "访问密码已生效，访客需输入密码才能查看" : "已取消访问密码，站点恢复公开");
     } catch {

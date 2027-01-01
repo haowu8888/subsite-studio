@@ -4,11 +4,13 @@ import React from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Activity,
   Coins,
   Compass,
   Cpu,
   Flag,
   Globe2,
+  Inbox,
   Layers,
   LayoutDashboard,
   LayoutTemplate,
@@ -131,6 +133,11 @@ export function Navbar({ user, pass }: NavbarProps) {
   const isReportsActive =
     pathname === "/dashboard/admin/reports" ||
     pathname.startsWith("/dashboard/admin/reports/");
+  const isLeadsActive =
+    pathname === "/dashboard/leads" || pathname.startsWith("/dashboard/leads/");
+  const isOverviewActive =
+    pathname === "/dashboard/admin/overview" ||
+    pathname.startsWith("/dashboard/admin/overview/");
   const isDashboardActive =
     pathname === "/dashboard" ||
     pathname === "/dashboard/new" ||
@@ -158,6 +165,13 @@ export function Navbar({ user, pass }: NavbarProps) {
             active: isDashboardActive,
           },
           {
+            href: "/dashboard/leads",
+            label: "留言收件箱",
+            compact: true,
+            icon: Inbox,
+            active: isLeadsActive,
+          },
+          {
             href: "/dashboard/settings",
             label: user.role === "ADMIN" ? "模型与计费" : "AI 模型设置",
             icon: Cpu,
@@ -165,6 +179,13 @@ export function Navbar({ user, pass }: NavbarProps) {
           },
           ...(user.role === "ADMIN"
             ? [
+                {
+                  href: "/dashboard/admin/overview",
+                  label: "运营概览",
+                  compact: true,
+                  icon: Activity,
+                  active: isOverviewActive,
+                },
                 ...(!pass?.enabled
                   ? [
                       {
@@ -259,6 +280,27 @@ export function Navbar({ user, pass }: NavbarProps) {
           </Link>
           {user ? (
             <>
+              <Link
+                href="/dashboard/leads"
+                title="留言收件箱"
+                onMouseEnter={() => router.prefetch("/dashboard/leads")}
+                className="md:hidden"
+              >
+                <MobileNavIconInner icon={Inbox} active={isLeadsActive} />
+              </Link>
+              {user.role === "ADMIN" && (
+                <Link
+                  href="/dashboard/admin/overview"
+                  title="运营概览"
+                  onMouseEnter={() => router.prefetch("/dashboard/admin/overview")}
+                  className="md:hidden"
+                >
+                  <MobileNavIconInner
+                    icon={Activity}
+                    active={isOverviewActive}
+                  />
+                </Link>
+              )}
               {user.role === "ADMIN" && !pass?.enabled && (
                 <Link
                   href="/dashboard/admin/users"

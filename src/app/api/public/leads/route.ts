@@ -10,6 +10,7 @@ import {
 import { rateLimit } from "@/lib/rate-limit";
 import { isSiteUnlocked, siteAccessCookieName } from "@/lib/site-access";
 import { bumpDailyStat } from "@/lib/site-stats";
+import { notifyNewLead } from "@/lib/lead-notify";
 
 export async function POST(req: NextRequest) {
   try {
@@ -41,7 +42,18 @@ export async function POST(req: NextRequest) {
 
     const site = await prisma.site.findUnique({
       where: { id: siteId },
-      select: { id: true, published: true, suspended: true, ownerId: true, accessPasswordHash: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        published: true,
+        suspended: true,
+        ownerId: true,
+        accessPasswordHash: true,
+        notifyEmail: true,
+        notifyWebhookUrl: true,
+        owner: { select: { email: true } },
+      },
     });
 
     if (!site || !site.published || site.suspended) {
@@ -73,6 +85,18 @@ export async function POST(req: NextRequest) {
       },
     });
     await bumpDailyStat(siteId, "leads").catch(() => {});
+    // 异步触发邮件 / Webhook 提醒，不阻塞访客响应
+    void notifyNewLead(
+      {
+        id: site.id,
+        name: site.name,
+        slug: site.slug,
+        notifyEmail: site.notifyEmail,
+        notifyWebhookUrl: site.notifyWebhookUrl,
+        ownerEmail: site.owner.email,
+      },
+      lead
+    );
 
     return NextResponse.json({ ok: true, id: lead.id }, { status: 201 });
   } catch (err) {

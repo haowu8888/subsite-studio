@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { extractSubdomain, RESERVED_SLUGS } from "@/lib/domain";
+import {
+  extractCustomDomain,
+  extractSubdomain,
+  RESERVED_SLUGS,
+} from "@/lib/domain";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session";
 
 // 只有平台后台与认证页面禁止被嵌入 iframe，子站本身允许被嵌入
@@ -45,6 +49,16 @@ export async function middleware(req: NextRequest) {
       subdomain,
       `/s/${subdomain}${pathname === "/" ? "" : pathname}`
     );
+  }
+
+  // 自定义独立域名（CNAME 绑定）：重写到 /domain/{hostname}
+  const customDomain = extractCustomDomain(host);
+  if (customDomain && !pathname.startsWith("/domain/")) {
+    const headers = new Headers(req.headers);
+    headers.set("x-custom-domain", customDomain);
+    const url = req.nextUrl.clone();
+    url.pathname = `/domain/${encodeURIComponent(customDomain)}`;
+    return NextResponse.rewrite(url, { request: { headers } });
   }
 
   const subpathMatch = pathname.match(/^\/s\/([^/]+)/);

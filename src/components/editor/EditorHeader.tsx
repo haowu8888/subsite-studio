@@ -6,6 +6,7 @@ import type { SiteMode } from "@/lib/templates";
 import {
   ArrowLeft,
   Code2,
+  History,
   LayoutTemplate,
   Loader2,
   Monitor,
@@ -36,6 +37,7 @@ interface EditorHeaderProps {
   saving: boolean;
   onSave: (overridePublished?: boolean) => void;
   onOpenShare: () => void;
+  onOpenRevisions: () => void;
 }
 
 // 顶部工作台工具栏
@@ -54,6 +56,7 @@ export function EditorHeader({
   saving,
   onSave,
   onOpenShare,
+  onOpenRevisions,
 }: EditorHeaderProps) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -213,6 +216,16 @@ export function EditorHeader({
           }`}
         >
           <span>{published ? "● 已发布" : "○ 草稿状态"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenRevisions}
+          title="查看历史版本与一键回滚"
+          className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition"
+        >
+          <History className="w-3.5 h-3.5" />
+          <span className="hidden xl:inline">历史版本</span>
         </button>
 
         <button

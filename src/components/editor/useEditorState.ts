@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   SiteContentConfig,
   SiteMode,
@@ -18,7 +18,11 @@ interface TrackedEditorValues {
   theme: ThemeConfig;
   content: SiteContentConfig;
   customHtml: string;
+  aiPrompt: string;
   showInExplore: boolean;
+  customDomain: string;
+  notifyEmail: boolean;
+  notifyWebhookUrl: string;
 }
 
 // 未保存变更追踪：首次挂载后任何受追踪字段变化都标记为 dirty，并在离开页面时提示
@@ -41,7 +45,11 @@ export function useUnsavedChanges(values: TrackedEditorValues) {
     values.theme,
     values.content,
     values.customHtml,
+    values.aiPrompt,
     values.showInExplore,
+    values.customDomain,
+    values.notifyEmail,
+    values.notifyWebhookUrl,
   ]);
 
   useEffect(() => {
@@ -58,31 +66,59 @@ export function useUnsavedChanges(values: TrackedEditorValues) {
   return { isDirty, setIsDirty };
 }
 
-// 支持 Ctrl+S / Cmd+S 快捷保存（每次渲染重新绑定，始终调用最新的 onSave）
-export function useSaveShortcut(onSave: () => void) {
+// 支持 Ctrl+S / Cmd+S 快捷保存（使用 ref 避免每次渲染重复绑解绑，并防重入）
+export function useSaveShortcut(onSave: () => void, disabled = false) {
+  const onSaveRef = useRef(onSave);
+  const disabledRef = useRef(disabled);
+  onSaveRef.current = onSave;
+  disabledRef.current = disabled;
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        onSave();
+        if (!disabledRef.current) {
+          onSaveRef.current();
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  }, []);
 }
 
-// 全局轻提示状态
+// 防抖值 Hook（用于大 HTML 源码编辑时避免每次敲键都重载 iframe）
+export function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+// 全局轻提示状态（自动清理旧定时器，避免新提示被提前清除）
 export function useToast() {
   const [toast, setToast] = useState<{
     type: "ok" | "err";
     text: string;
   } | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function notify(type: "ok" | "err", text: string) {
+  const notify = useCallback((type: "ok" | "err", text: string) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
     setToast({ type, text });
-    setTimeout(() => setToast(null), 3500);
-  }
+    timerRef.current = setTimeout(() => {
+      setToast(null);
+      timerRef.current = null;
+    }, 3500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   return { toast, notify };
 }

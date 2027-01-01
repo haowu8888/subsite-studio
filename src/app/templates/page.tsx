@@ -14,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: "网站模板库与建站场景方案 — 灵站工坊 SubSite Studio",
     description:
-      "精选 SaaS 产品官网、Link-in-Bio 个人名片、创意工作室作品集与门店微商城模板，支持 AI 一键改写与免费二级子域名上线。",
+      "精选 SaaS 产品官网、Link-in-Bio 个人名片、创意工作室作品集、门店橱窗、活动倒计时、在线简历、套餐定价与工具导航 8 套模板，支持 AI 一键改写与免费二级子域名上线。",
     alternates: { canonical: `${origin}/templates` },
     openGraph: {
       title: "网站模板库与建站场景方案 — 灵站工坊",
@@ -116,6 +116,96 @@ function TemplateWireframe({
     );
   }
 
+  if (templateKey === "event-launch") {
+    return (
+      <div className={`rounded-2xl border p-4 h-36 flex flex-col justify-between ${bg}`}>
+        <div className="flex flex-col items-center gap-1.5">
+          <span className="h-2.5 w-28 rounded-full" style={{ backgroundColor: accentHex }} />
+          <div className={`h-2 w-40 rounded-full ${lineStrong}`} />
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          {["07", "14", "38", "59"].map((t) => (
+            <div key={t} className={`rounded-lg border py-2 text-center ${card}`}>
+              <div className="text-xs font-mono font-bold" style={{ color: accentHex }}>
+                {t}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (templateKey === "pricing-plans") {
+    return (
+      <div className={`rounded-2xl border p-4 h-36 flex flex-col justify-between ${bg}`}>
+        <div className={`h-2 w-24 mx-auto rounded-full ${lineStrong}`} />
+        <div className="grid grid-cols-3 gap-2 items-end">
+          {[false, true, false].map((hot, i) => (
+            <div
+              key={i}
+              className={`rounded-xl border p-2 space-y-1.5 ${card}`}
+              style={hot ? { borderColor: accentHex, borderWidth: 2 } : undefined}
+            >
+              <div
+                className={`h-2 w-10 rounded-full ${hot ? "" : lineMuted}`}
+                style={hot ? { backgroundColor: accentHex } : undefined}
+              />
+              <div className={`h-1.5 w-full rounded-full ${lineMuted}`} />
+              <div
+                className="h-3.5 w-full rounded-md"
+                style={{ backgroundColor: accentHex, opacity: hot ? 1 : 0.3 }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (templateKey === "resource-hub") {
+    return (
+      <div className={`rounded-2xl border p-4 h-36 flex flex-col justify-between ${bg}`}>
+        <div className="flex items-center gap-1.5">
+          <div className="h-4 w-10 rounded-full" style={{ backgroundColor: accentHex }} />
+          <div className={`h-4 w-12 rounded-full border ${card}`} />
+          <div className={`h-4 w-12 rounded-full border ${card}`} />
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={`rounded-xl border p-2 space-y-1.5 ${card}`}>
+              <div className="w-3.5 h-3.5 rounded-md" style={{ backgroundColor: accentHex, opacity: 0.85 }} />
+              <div className={`h-1.5 w-full rounded-full ${lineStrong}`} />
+              <div className={`h-1.5 w-2/3 rounded-full ${lineMuted}`} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (templateKey === "resume-cv") {
+    return (
+      <div className={`rounded-2xl border p-4 h-36 flex flex-col justify-between ${bg}`}>
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-full shrink-0" style={{ backgroundColor: accentHex }} />
+          <div className="space-y-1 flex-1">
+            <div className={`h-2 w-24 rounded-full ${lineStrong}`} />
+            <div className={`h-1.5 w-32 rounded-full ${lineMuted}`} />
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          {[0, 1].map((i) => (
+            <div key={i} className={`rounded-lg border px-2.5 py-2 flex items-center justify-between ${card}`}>
+              <div className={`h-1.5 w-28 rounded-full ${lineStrong}`} />
+              <span className="h-2 w-10 rounded-full opacity-40" style={{ backgroundColor: accentHex }} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`rounded-2xl border p-4 h-36 flex flex-col justify-between ${bg}`}>
       <div className="flex flex-col items-center gap-1.5 pt-1">
@@ -153,7 +243,7 @@ export default async function TemplatesIndexPage() {
         <div className="max-w-3xl mb-10">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 mb-3">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>行业模板 · 即选即用</span>
+            <span>{TEMPLATE_LIST.length} 套行业模板 · 即选即用</span>
           </span>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900">
             精选网站模板与场景方案

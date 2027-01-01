@@ -9,6 +9,8 @@ interface AiGeneratingOverlayProps {
   outputMode?: "TEMPLATE" | "CUSTOM_HTML";
   prompt?: string;
   finalizingText?: string;
+  streamChars?: number;
+  streamPreview?: string;
   onCancel?: () => void;
 }
 
@@ -25,6 +27,8 @@ export function AiGeneratingOverlay({
   outputMode = "TEMPLATE",
   prompt = "",
   finalizingText = "",
+  streamChars = 0,
+  streamPreview = "",
   onCancel,
 }: AiGeneratingOverlayProps) {
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -45,10 +49,13 @@ export function AiGeneratingOverlay({
 
   const elapsedSec = elapsedMs / 1000;
 
-  // 平滑渐进进度条：前期推进明显，后期趋近 94%，若进入保存跳转阶段则拉到 99%
-  const progressPercent = finalizingText
-    ? 98
-    : Math.min(94, Math.round(8 + 86 * (1 - Math.exp(-elapsedSec / 14))));
+  // 若有真实流式字符数，结合目标体量给出更精准的进度
+  const expectedChars = outputMode === "CUSTOM_HTML" ? 7500 : 2200;
+  const streamProgress =
+    streamChars > 0
+      ? Math.min(95, Math.round(12 + 83 * (1 - Math.exp(-streamChars / (expectedChars * 0.6)))))
+      : Math.min(94, Math.round(8 + 86 * (1 - Math.exp(-elapsedSec / 14))));
+  const progressPercent = finalizingText ? 98 : streamProgress;
 
   let currentStageIdx = 0;
   for (let i = 0; i < GENERATION_STAGES.length; i++) {
@@ -56,14 +63,15 @@ export function AiGeneratingOverlay({
       currentStageIdx = i;
     }
   }
+  if (streamChars > 100 && currentStageIdx < 2) {
+    currentStageIdx = 2;
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div className="relative w-full max-w-md bg-white border border-slate-200/90 rounded-3xl p-7 sm:p-8 shadow-2xl overflow-hidden">
-        {/* 顶部流光装饰条 */}
         <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-sky-500 animate-pulse" />
 
-        {/* 发光旋转动画图标 + 实时计时 */}
         <div className="flex items-center justify-between mb-6">
           <div className="relative w-14 h-14 flex items-center justify-center">
             <div className="absolute inset-0 rounded-2xl bg-gradient-to-tr from-indigo-500 via-violet-500 to-sky-400 opacity-20 animate-ping" />
@@ -89,7 +97,10 @@ export function AiGeneratingOverlay({
           {finalizingText || "AI 正在全力生成你的专属子站..."}
         </h3>
         <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-          模式：{outputMode === "CUSTOM_HTML" ? "独立单页 HTML 源码（代码量较大通常需 15~35 秒）" : "结构化高颜值模板（通常需 6~18 秒）"}
+          模式：
+          {outputMode === "CUSTOM_HTML"
+            ? "独立单页 HTML 源码（流式实时输出中）"
+            : "结构化高颜值模板（流式实时输出中）"}
         </p>
 
         {prompt && (
@@ -99,10 +110,14 @@ export function AiGeneratingOverlay({
           </div>
         )}
 
-        {/* 动态百分比进度条 */}
+        {/* 动态百分比进度条 + 实时流式输出字数 */}
         <div className="mt-5">
           <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
-            <span className="text-indigo-600">生成进度</span>
+            <span className="text-indigo-600">
+              {streamChars > 0
+                ? `已流式接收 ${streamChars.toLocaleString()} 字符`
+                : "生成进度"}
+            </span>
             <span className="font-mono text-slate-600">{progressPercent}%</span>
           </div>
           <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
@@ -112,6 +127,13 @@ export function AiGeneratingOverlay({
             />
           </div>
         </div>
+
+        {/* 实时流式输出片段预览 */}
+        {streamPreview && !finalizingText && (
+          <div className="mt-3 px-3 py-2 rounded-xl bg-slate-950 text-emerald-300 font-mono text-[11px] leading-relaxed truncate">
+            {streamPreview}
+          </div>
+        )}
 
         {/* 分阶段步骤清单 */}
         <div className="mt-5 space-y-2.5 pt-4 border-t border-slate-100">

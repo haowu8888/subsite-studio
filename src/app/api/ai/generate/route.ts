@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { generateSiteByAi } from "@/lib/ai-generator";
+import {
+  generateSiteByAi,
+  type CurrentSiteContext,
+} from "@/lib/ai-generator";
 import { getPlatformAiPointCost, resolveAiCredentials } from "@/lib/ai-config";
 import { badJson, readJson, tooManyRequests } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
@@ -12,6 +15,28 @@ import {
   PassClientError,
   refundPassForAi,
 } from "@/lib/pass";
+import { isValidTemplateKey } from "@/lib/site-input";
+import type { SiteContentConfig, TemplateKey, ThemeConfig } from "@/lib/templates";
+
+function parseCurrentSite(raw: unknown): CurrentSiteContext | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const mode = obj.mode === "CUSTOM_HTML" ? "CUSTOM_HTML" : "TEMPLATE";
+  const templateKey = isValidTemplateKey(obj.templateKey)
+    ? (obj.templateKey as TemplateKey)
+    : undefined;
+  const themeConfig =
+    obj.themeConfig && typeof obj.themeConfig === "object"
+      ? (obj.themeConfig as ThemeConfig)
+      : undefined;
+  const contentConfig =
+    obj.contentConfig && typeof obj.contentConfig === "object"
+      ? (obj.contentConfig as SiteContentConfig)
+      : undefined;
+  const customHtml =
+    typeof obj.customHtml === "string" ? obj.customHtml.slice(0, 64_000) : undefined;
+  return { mode, templateKey, themeConfig, contentConfig, customHtml };
+}
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
@@ -22,7 +47,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // 优先用户自己的模型配置，未配置时使用 .env 中的平台默认模型
+  // 优先用户自己的模型配置，未配置时使用平台默认模型
   const aiConfig = await resolveAiCredentials(user.id);
 
   if (!aiConfig) {
@@ -43,7 +68,6 @@ export async function POST(req: NextRequest) {
   const usePassBilling =
     passEnabled && aiConfig.source === "platform" && platformPointCost > 0;
 
-  // 未接入通行证或后台将平台模型设为 0 点（免费）时，平台默认模型沿用每天 10 次免费额度；用户自有模型始终按小时限流且不扣点数
   if (!usePassBilling) {
     const wait =
       aiConfig.source === "platform"
@@ -70,6 +94,9 @@ export async function POST(req: NextRequest) {
   let prompt = "";
   let siteName: string | undefined;
   let outputMode: "TEMPLATE" | "CUSTOM_HTML" = "TEMPLATE";
+  let editMode: "CREATE" | "REFINE" = "CREATE";
+  let currentSite: CurrentSiteContext | undefined;
+  let wantsStream = false;
 
   try {
     body = await readJson(req);
@@ -83,19 +110,26 @@ export async function POST(req: NextRequest) {
     }
     siteName = body.siteName ? String(body.siteName).slice(0, 60) : undefined;
     outputMode = body.outputMode === "CUSTOM_HTML" ? "CUSTOM_HTML" : "TEMPLATE";
+    editMode = body.editMode === "REFINE" ? "REFINE" : "CREATE";
+    currentSite = editMode === "REFINE" ? parseCurrentSite(body.currentSite) : undefined;
+    wantsStream = body.stream === true;
   } catch {
     return badJson();
   }
 
-  // 使用平台默认模型且已接入通行证：先扣点数，AI 生成失败则按 idemKey 原数退回
-  let charged: { idemKey: string; balance: number; passUserId: number; cost: number } | null =
-    null;
+  let charged: {
+    idemKey: string;
+    balance: number;
+    passUserId: number;
+    cost: number;
+  } | null = null;
 
   if (usePassBilling) {
     const cost = platformPointCost;
+    const actionLabel = editMode === "REFINE" ? "AI 微调子站" : "AI 生成子站";
     const note = siteName
-      ? `AI 生成子站：${siteName}`
-      : `AI 生成子站（${outputMode === "CUSTOM_HTML" ? "HTML" : "模板"}）`;
+      ? `${actionLabel}：${siteName}`
+      : `${actionLabel}（${outputMode === "CUSTOM_HTML" ? "HTML" : "模板"}）`;
     try {
       const res = await chargePassForAi({ userId: user.id, amount: cost, note });
       charged = { ...res, cost };
@@ -126,11 +160,113 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const refundOnFailure = async () => {
+    if (!charged) return null;
+    return refundPassForAi({
+      userId: user.id,
+      passUserId: charged.passUserId,
+      idemKey: charged.idemKey,
+      amount: charged.cost,
+      note: "AI 生成子站失败",
+    });
+  };
+
+  // SSE 流式模式：实时推送已生成字数与尾部预览，显著缓解等待焦虑并兼容慢模型
+  if (wantsStream) {
+    const encoder = new TextEncoder();
+    const sse = (event: string, data: unknown) =>
+      encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const safeEnqueue = (chunk: Uint8Array) => {
+          try {
+            controller.enqueue(chunk);
+          } catch {
+            // client disconnected
+          }
+        };
+
+        try {
+          safeEnqueue(
+            sse("start", {
+              model: aiConfig.model,
+              billing: charged
+                ? { charged: charged.cost, balance: charged.balance }
+                : { charged: 0, balance: null },
+            })
+          );
+
+          const result = await generateSiteByAi({
+            prompt,
+            siteName,
+            outputMode,
+            editMode,
+            currentSite,
+            apiKey: aiConfig.apiKey,
+            baseUrl: aiConfig.baseUrl,
+            model: aiConfig.model,
+            blockPrivate: aiConfig.source === "user",
+            abortSignal: req.signal,
+            onProgress: (chars, preview) => {
+              safeEnqueue(sse("progress", { chars, preview }));
+            },
+          });
+
+          safeEnqueue(
+            sse("done", {
+              result,
+              billing: charged
+                ? { charged: charged.cost, balance: charged.balance }
+                : { charged: 0, balance: null },
+            })
+          );
+        } catch (err) {
+          const refundedBalance = await refundOnFailure();
+          const isTimeout =
+            err instanceof DOMException && err.name === "TimeoutError";
+          const baseMsg = isTimeout
+            ? "大模型生成超时（超过 120 秒），请精简描述或检查模型接口状态"
+            : err instanceof Error
+            ? err.message
+            : "AI 生成过程中出现异常，请检查模型配置后重试";
+
+          safeEnqueue(
+            sse("error", {
+              error:
+                refundedBalance !== null
+                  ? `${baseMsg}（已退回 ${charged?.cost} 点）`
+                  : baseMsg,
+              ...(refundedBalance !== null
+                ? { refunded: true, balance: refundedBalance }
+                : {}),
+            })
+          );
+        } finally {
+          try {
+            controller.close();
+          } catch {}
+        }
+      },
+    });
+
+    return new NextResponse(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+      },
+    });
+  }
+
+  // 非流式兼容路径
   try {
     const result = await generateSiteByAi({
       prompt,
       siteName,
       outputMode,
+      editMode,
+      currentSite,
       apiKey: aiConfig.apiKey,
       baseUrl: aiConfig.baseUrl,
       model: aiConfig.model,
@@ -144,16 +280,7 @@ export async function POST(req: NextRequest) {
         : { charged: 0, balance: null },
     });
   } catch (err) {
-    let refundedBalance: number | null = null;
-    if (charged) {
-      refundedBalance = await refundPassForAi({
-        userId: user.id,
-        passUserId: charged.passUserId,
-        idemKey: charged.idemKey,
-        amount: charged.cost,
-        note: "AI 生成子站失败",
-      });
-    }
+    const refundedBalance = await refundOnFailure();
 
     const isTimeout =
       err instanceof DOMException && err.name === "TimeoutError";
@@ -166,8 +293,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          refundedBalance !== null ? `${baseMsg}（已退回 ${charged?.cost} 点）` : baseMsg,
-        ...(refundedBalance !== null ? { refunded: true, balance: refundedBalance } : {}),
+          refundedBalance !== null
+            ? `${baseMsg}（已退回 ${charged?.cost} 点）`
+            : baseMsg,
+        ...(refundedBalance !== null
+          ? { refunded: true, balance: refundedBalance }
+          : {}),
       },
       { status: 500 }
     );

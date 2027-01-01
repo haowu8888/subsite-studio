@@ -8,6 +8,7 @@ import {
   ThemeConfig,
 } from "@/lib/templates";
 import { getSiteUrls, normalizeSlug } from "@/lib/domain";
+import { requestAiGenerateStream } from "@/lib/ai-stream-client";
 import { AiGeneratingOverlay } from "@/components/AiGeneratingOverlay";
 import type { PassUiState } from "@/lib/pass/ui";
 import { usePassBalance } from "@/components/pass/usePassBalance";
@@ -25,7 +26,16 @@ import { AiPanel } from "./AiPanel";
 import { ThemePanel } from "./ThemePanel";
 import { PreviewCanvas } from "./PreviewCanvas";
 import { ShareDialog } from "./ShareDialog";
-import { useSaveShortcut, useToast, useUnsavedChanges } from "./useEditorState";
+import {
+  RevisionsDialog,
+  type RestoredSitePayload,
+} from "./RevisionsDialog";
+import {
+  useDebouncedValue,
+  useSaveShortcut,
+  useToast,
+  useUnsavedChanges,
+} from "./useEditorState";
 import type {
   AiSummary,
   EditorTab,
@@ -37,14 +47,28 @@ import type {
 interface SiteEditorClientProps {
   initialSite: InitialSiteData;
   currentHost: string;
+  rootHostname?: string;
+  mailEnabled?: boolean;
   aiSummary: AiSummary | null;
   initialPass?: PassUiState | null;
   initialTab?: EditorTab;
 }
 
+interface PreAiSnapshot {
+  favicon: string;
+  description: string;
+  mode: SiteMode;
+  templateKey: TemplateKey;
+  theme: ThemeConfig;
+  content: SiteContentConfig;
+  customHtml: string;
+}
+
 export function SiteEditorClient({
   initialSite,
   currentHost,
+  rootHostname = "",
+  mailEnabled = false,
   aiSummary,
   initialPass,
   initialTab = "CONTENT",
@@ -72,8 +96,37 @@ export function SiteEditorClient({
   const [showInExplore, setShowInExplore] = useState<boolean>(
     initialSite.showInExplore
   );
+  const [hasPassword, setHasPassword] = useState<boolean>(
+    initialSite.hasPassword
+  );
+  const [customDomain, setCustomDomain] = useState<string>(
+    initialSite.customDomain
+  );
+  const [notifyEmail, setNotifyEmail] = useState<boolean>(
+    initialSite.notifyEmail
+  );
+  const [notifyWebhookUrl, setNotifyWebhookUrl] = useState<string>(
+    initialSite.notifyWebhookUrl
+  );
   const [leads, setLeads] = useState<LeadEntry[]>(initialSite.leads);
   const [previewKey, setPreviewKey] = useState(0);
+
+  // 工作台左侧面板 Tab 与预览尺寸
+  const [activeTab, setActiveTab] = useState<EditorTab>(initialTab);
+  const [viewport, setViewport] = useState<PreviewViewport>("DESKTOP");
+  const [mobilePane, setMobilePane] = useState<MobilePane>("EDIT");
+
+  // AI 面板状态（含流式进度与生成前快照）
+  const [aiPrompt, setAiPrompt] = useState(initialSite.aiPrompt || "");
+  const [aiOutputMode, setAiOutputMode] = useState<"TEMPLATE" | "CUSTOM_HTML">(
+    initialSite.mode
+  );
+  const [aiEditMode, setAiEditMode] = useState<"REFINE" | "CREATE">("REFINE");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [streamChars, setStreamChars] = useState(0);
+  const [streamPreview, setStreamPreview] = useState("");
+  const [preAiSnapshot, setPreAiSnapshot] = useState<PreAiSnapshot | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
 
   // 未保存变更追踪
   const { isDirty, setIsDirty } = useUnsavedChanges({
@@ -86,40 +139,38 @@ export function SiteEditorClient({
     theme,
     content,
     customHtml,
+    aiPrompt,
     showInExplore,
+    customDomain,
+    notifyEmail,
+    notifyWebhookUrl,
   });
 
-  // 工作台左侧面板 Tab 与预览尺寸
-  const [activeTab, setActiveTab] = useState<EditorTab>(initialTab);
-  const [viewport, setViewport] = useState<PreviewViewport>("DESKTOP");
-  const [mobilePane, setMobilePane] = useState<MobilePane>("EDIT");
+  // 自定义 HTML 防抖后传给右侧 iframe，避免每次按键导致闪烁卡顿
+  const debouncedCustomHtml = useDebouncedValue(customHtml, 350);
 
-  // AI 面板状态
-  const [aiPrompt, setAiPrompt] = useState(initialSite.aiPrompt || "");
-  const [aiOutputMode, setAiOutputMode] = useState<"TEMPLATE" | "CUSTOM_HTML">(
-    initialSite.mode
-  );
-  const [aiLoading, setAiLoading] = useState(false);
-  const aiAbortRef = useRef<AbortController | null>(null);
-
-  function handleCancelAiInEditor() {
-    aiAbortRef.current?.abort();
-    aiAbortRef.current = null;
-    setAiLoading(false);
-    notify("ok", "已取消本次 AI 生成");
-  }
-
-  // 保存与通知状态
+  // 保存与弹窗状态
   const [saving, setSaving] = useState(false);
   const { toast, notify } = useToast();
   const [shareOpen, setShareOpen] = useState(false);
+  const [revisionsOpen, setRevisionsOpen] = useState(false);
 
   const urls = getSiteUrls(
     normalizeSlug(slug) || initialSite.slug,
     currentHost
   );
 
+  function handleCancelAiInEditor() {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setAiLoading(false);
+    setStreamChars(0);
+    setStreamPreview("");
+    notify("ok", "已取消本次 AI 生成");
+  }
+
   async function handleSave(overridePublished?: boolean) {
+    if (saving) return;
     setSaving(true);
     const nextPublished =
       typeof overridePublished === "boolean" ? overridePublished : published;
@@ -141,6 +192,9 @@ export function SiteEditorClient({
           aiPrompt,
           published: nextPublished,
           showInExplore,
+          customDomain,
+          notifyEmail,
+          notifyWebhookUrl,
         }),
       });
       const data = await res.json();
@@ -149,6 +203,7 @@ export function SiteEditorClient({
       } else {
         setPublished(data.site.published);
         setSlug(data.site.slug);
+        setCustomDomain(data.site.customDomain || "");
         setIsDirty(false);
         notify("ok", "✅ 已成功保存最新配置！");
       }
@@ -160,7 +215,7 @@ export function SiteEditorClient({
   }
 
   // 支持 Ctrl+S / Cmd+S 快捷保存
-  useSaveShortcut(() => handleSave());
+  useSaveShortcut(() => handleSave(), saving || aiLoading);
 
   async function handleAiRegenerate() {
     if (!aiSummary) {
@@ -171,35 +226,60 @@ export function SiteEditorClient({
       notify("err", "请先输入 AI 生成指令");
       return;
     }
+
+    const snapshotBeforeAi: PreAiSnapshot = {
+      favicon,
+      description,
+      mode,
+      templateKey,
+      theme: structuredClone(theme),
+      content: structuredClone(content),
+      customHtml,
+    };
+
     setAiLoading(true);
+    setStreamChars(0);
+    setStreamPreview("");
     const controller = new AbortController();
     aiAbortRef.current = controller;
     const timeoutId = setTimeout(
       () => controller.abort(new DOMException("Timeout", "TimeoutError")),
-      65000
+      125000
     );
     try {
-      const res = await fetch("/api/ai/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const outcome = await requestAiGenerateStream(
+        {
           prompt: aiPrompt,
           siteName: name,
           outputMode: aiOutputMode,
-        }),
-        signal: controller.signal,
-      });
-      const data = await res.json();
-      if (typeof data.balance === "number") {
-        setBalance(data.balance);
-      } else if (typeof data.billing?.balance === "number") {
-        setBalance(data.billing.balance);
-      }
-      if (!res.ok) {
-        notify("err", data.error || "AI 生成失败");
+          editMode: aiEditMode,
+          currentSite:
+            aiEditMode === "REFINE"
+              ? {
+                  mode,
+                  templateKey,
+                  themeConfig: theme,
+                  contentConfig: content,
+                  customHtml,
+                }
+              : undefined,
+        },
+        {
+          signal: controller.signal,
+          onProgress: (chars, preview) => {
+            setStreamChars(chars);
+            setStreamPreview(preview);
+          },
+          onBalance: (b) => setBalance(b),
+        }
+      );
+
+      if (!outcome.ok || !outcome.result) {
+        notify("err", outcome.error || "AI 生成失败");
         return;
       }
-      const r = data.result;
+      const r = outcome.result;
+      setPreAiSnapshot(snapshotBeforeAi);
       setFavicon(r.favicon);
       setDescription(r.description);
       setTheme(r.themeConfig);
@@ -214,7 +294,7 @@ export function SiteEditorClient({
       setPreviewKey((k) => k + 1);
       notify(
         "ok",
-        `✨ 模型 (${r.modelUsed}) 已生成新方案并更新右侧预览，确认满意请点击保存！`
+        `✨ 模型 (${r.modelUsed}) 已更新右侧预览，满意请保存，不满意可一键撤销！`
       );
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -233,6 +313,40 @@ export function SiteEditorClient({
     }
   }
 
+  function handleUndoAi() {
+    if (!preAiSnapshot) return;
+    setFavicon(preAiSnapshot.favicon);
+    setDescription(preAiSnapshot.description);
+    setMode(preAiSnapshot.mode);
+    setTemplateKey(preAiSnapshot.templateKey);
+    setTheme(preAiSnapshot.theme);
+    setContent(preAiSnapshot.content);
+    setCustomHtml(preAiSnapshot.customHtml);
+    setPreAiSnapshot(null);
+    setPreviewKey((k) => k + 1);
+    notify("ok", "已撤销上次 AI 生成，恢复为生成前的内容");
+  }
+
+  function handleRestoredFromRevision(restored: RestoredSitePayload) {
+    setName(restored.name);
+    setDescription(restored.description);
+    setFavicon(restored.favicon || "🚀");
+    setMode(restored.mode);
+    setTemplateKey(restored.templateKey);
+    setTheme(restored.themeConfig);
+    setContent(restored.contentConfig);
+    setCustomHtml(restored.customHtml);
+    setIsDirty(false);
+    setPreviewKey((k) => k + 1);
+  }
+
+  function handleConvertTemplateToHtml(html: string) {
+    setCustomHtml(html);
+    setMode("CUSTOM_HTML");
+    setPreviewKey((k) => k + 1);
+    notify("ok", "已将模板转为独立 HTML，现可在自定义代码编辑器中自由修改");
+  }
+
   return (
     <div className="h-screen flex flex-col bg-slate-100 overflow-hidden">
       <AiGeneratingOverlay
@@ -244,6 +358,8 @@ export function SiteEditorClient({
         }
         outputMode={aiOutputMode}
         prompt={aiPrompt}
+        streamChars={streamChars}
+        streamPreview={streamPreview}
         onCancel={handleCancelAiInEditor}
       />
       {/* 顶部工作台工具栏 */}
@@ -253,7 +369,7 @@ export function SiteEditorClient({
         name={name}
         setName={setName}
         isDirty={isDirty}
-        subdomainDisplay={urls.subdomainDisplay}
+        subdomainDisplay={customDomain || urls.subdomainDisplay}
         mode={mode}
         setMode={setMode}
         viewport={viewport}
@@ -262,6 +378,7 @@ export function SiteEditorClient({
         saving={saving}
         onSave={handleSave}
         onOpenShare={() => setShareOpen(true)}
+        onOpenRevisions={() => setRevisionsOpen(true)}
       />
 
       {/* 移动端编辑/预览切换条 */}
@@ -303,15 +420,21 @@ export function SiteEditorClient({
 
             {activeTab === "CONTENT" && mode === "TEMPLATE" && (
               <TemplateContentPanel
+                name={name}
+                description={description}
+                favicon={favicon}
                 templateKey={templateKey}
                 setTemplateKey={setTemplateKey}
+                theme={theme}
                 content={content}
                 setContent={setContent}
                 setTheme={setTheme}
+                onConvertToCustomHtml={handleConvertTemplateToHtml}
+                notify={notify}
               />
             )}
 
-            {/* TAB 2: AI 智能助手重塑（强制绑定独立模型配置中心） */}
+            {/* TAB 2: AI 智能助手（支持增量微调与撤销） */}
             {activeTab === "AI" && (
               <AiPanel
                 siteId={initialSite.id}
@@ -323,16 +446,21 @@ export function SiteEditorClient({
                 setAiPrompt={setAiPrompt}
                 aiOutputMode={aiOutputMode}
                 setAiOutputMode={setAiOutputMode}
+                aiEditMode={aiEditMode}
+                setAiEditMode={setAiEditMode}
+                canUndoAi={Boolean(preAiSnapshot)}
+                onUndoAi={handleUndoAi}
                 aiLoading={aiLoading}
                 onGenerate={handleAiRegenerate}
               />
             )}
 
-            {/* TAB 3: 主题配色、域名后缀与站点设置 */}
+            {/* TAB 3: 主题配色、域名绑定、留言通知与站点设置 */}
             {activeTab === "THEME" && (
               <ThemePanel
                 siteId={initialSite.id}
-                hasPassword={initialSite.hasPassword}
+                hasPassword={hasPassword}
+                onHasPasswordChange={setHasPassword}
                 theme={theme}
                 setTheme={setTheme}
                 showInExplore={showInExplore}
@@ -341,12 +469,20 @@ export function SiteEditorClient({
                 setSlug={setSlug}
                 description={description}
                 setDescription={setDescription}
+                customDomain={customDomain}
+                setCustomDomain={setCustomDomain}
+                rootHostname={rootHostname}
+                notifyEmail={notifyEmail}
+                setNotifyEmail={setNotifyEmail}
+                notifyWebhookUrl={notifyWebhookUrl}
+                setNotifyWebhookUrl={setNotifyWebhookUrl}
+                mailEnabled={mailEnabled}
                 urls={urls}
                 notify={notify}
               />
             )}
 
-            {/* TAB 4: 访问数据与访客留言 */}
+            {/* TAB 4: 访问数据、来源与访客留言 */}
             {activeTab === "LEADS" && (
               <SiteInsightsPanel
                 siteId={initialSite.id}
@@ -372,20 +508,30 @@ export function SiteEditorClient({
           templateKey={templateKey}
           theme={theme}
           content={content}
-          customHtml={customHtml}
+          customHtml={debouncedCustomHtml}
         />
       </div>
 
-      {/* 分享与双地址弹窗 */}
+      {/* 分享、双地址与二维码弹窗 */}
       <ShareDialog
         open={shareOpen}
         onClose={() => setShareOpen(false)}
         name={name}
         description={description}
         urls={urls}
+        customDomain={customDomain}
         published={published}
-        hasPassword={initialSite.hasPassword}
+        hasPassword={hasPassword}
         onPublish={() => handleSave(true)}
+      />
+
+      {/* 历史版本与一键回滚弹窗 */}
+      <RevisionsDialog
+        open={revisionsOpen}
+        onClose={() => setRevisionsOpen(false)}
+        siteId={initialSite.id}
+        onRestored={handleRestoredFromRevision}
+        notify={notify}
       />
     </div>
   );

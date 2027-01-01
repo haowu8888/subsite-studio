@@ -15,6 +15,8 @@ export function ContentHeroSection({
   setContent,
   templateKey,
 }: ContentHeroSectionProps) {
+  const showAvatar = templateKey === "creator-bio" || templateKey === "resume-cv";
+
   return (
     <div className="space-y-3 pt-4 border-t border-slate-100">
       <h3 className="text-sm font-bold text-slate-900">
@@ -48,7 +50,7 @@ export function ContentHeroSection({
             className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
           />
         </div>
-        {templateKey === "creator-bio" && (
+        {showAvatar && (
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               圆形头像文字/Emoji
@@ -67,6 +69,40 @@ export function ContentHeroSection({
           </div>
         )}
       </div>
+
+      {showAvatar && (
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-1">
+            头像图片链接（可选，支持 https:// 图片地址）
+          </label>
+          <input
+            type="url"
+            value={content.avatarImageUrl || ""}
+            onChange={(e) =>
+              setContent({ ...content, avatarImageUrl: e.target.value })
+            }
+            placeholder="https://example.com/avatar.jpg"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+          />
+        </div>
+      )}
+
+      {templateKey === "event-launch" && (
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-1">
+            活动倒计时目标时间（如 2027-06-20T14:00:00+08:00）
+          </label>
+          <input
+            type="text"
+            value={content.eventDate || ""}
+            onChange={(e) =>
+              setContent({ ...content, eventDate: e.target.value })
+            }
+            placeholder="2027-06-20T14:00:00+08:00"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+          />
+        </div>
+      )}
 
       <div>
         <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -95,6 +131,23 @@ export function ContentHeroSection({
           className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
         />
       </div>
+
+      {templateKey !== "creator-bio" && (
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-1">
+            首屏展示配图 URL（可选，留空隐藏）
+          </label>
+          <input
+            type="url"
+            value={content.heroImageUrl || ""}
+            onChange={(e) =>
+              setContent({ ...content, heroImageUrl: e.target.value })
+            }
+            placeholder="https://example.com/banner.jpg"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2.5">
         <div>

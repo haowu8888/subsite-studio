@@ -207,3 +207,77 @@ export function getSiteUrls(slug: string, currentHost?: string) {
     subpathDisplay: `${baseHost}${portSuffix}/s/${slug}`,
   };
 }
+
+/** 归一化自定义独立域名（去协议、路径、端口并转小写） */
+export function normalizeCustomDomain(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/:\d+$/, "")
+    .replace(/\.+$/, "");
+}
+
+/** 校验自定义独立域名格式（禁止本机、IP 与平台自身域名） */
+export function validateCustomDomain(domain: string): {
+  valid: boolean;
+  error?: string;
+} {
+  if (!domain) return { valid: true };
+  if (domain.length > 120) {
+    return { valid: false, error: "域名长度不能超过 120 个字符" };
+  }
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(domain)) {
+    return {
+      valid: false,
+      error: "请输入合法的独立域名，例如 www.mybrand.com 或 site.example.cn",
+    };
+  }
+  if (
+    domain === "localhost" ||
+    domain.endsWith(".localhost") ||
+    domain.endsWith(".lvh.me") ||
+    domain.endsWith(".local") ||
+    domain.endsWith(".internal")
+  ) {
+    return { valid: false, error: "不支持绑定本机或内网测试域名" };
+  }
+  const root = getRootHostname();
+  if (root && (domain === root || domain.endsWith(`.${root}`))) {
+    return {
+      valid: false,
+      error: `无需绑定平台自带域名（${root}），请直接修改子域名标识`,
+    };
+  }
+  return { valid: true };
+}
+
+/** 判断请求 Host 是否是外部绑定的自定义独立域名 */
+export function extractCustomDomain(
+  hostHeader: string | null | undefined,
+  configuredRootDomain?: string
+): string | null {
+  if (!hostHeader) return null;
+  const hostname = hostHeader.split(":")[0].trim().toLowerCase();
+  if (!hostname || isLocalHostname(hostname) || hostname.includes("[")) {
+    return null;
+  }
+  if (hostname.endsWith(".localhost") || hostname.endsWith(".lvh.me")) {
+    return null;
+  }
+  const rootRaw =
+    configuredRootDomain || process.env.NEXT_PUBLIC_ROOT_DOMAIN || "";
+  const root = rootRaw.split(":")[0].trim().toLowerCase();
+  if (!root || root === "localhost" || root === "127.0.0.1") {
+    return null;
+  }
+  if (
+    hostname === root ||
+    hostname === `www.${root}` ||
+    hostname.endsWith(`.${root}`)
+  ) {
+    return null;
+  }
+  return hostname;
+}

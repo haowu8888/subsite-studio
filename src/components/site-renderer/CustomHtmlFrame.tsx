@@ -102,7 +102,8 @@ export function CustomHtmlFrame({
       ref={frameRef}
       title={title}
       srcDoc={srcDoc}
-      sandbox="allow-scripts allow-forms allow-popups"
+      sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+      allow="clipboard-write"
       className={className}
     />
   );

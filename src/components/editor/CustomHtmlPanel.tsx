@@ -1,8 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { CUSTOM_HTML_STARTERS, SiteMode } from "@/lib/templates";
-import { Check, Copy, Download, MessageSquarePlus, Upload } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  Maximize2,
+  MessageSquarePlus,
+  Replace,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
 import type { NotifyFn } from "./types";
 
 interface CustomHtmlPanelProps {
@@ -23,7 +33,68 @@ const LEAD_FORM_SNIPPET = `
 </form>
 `;
 
-// TAB 1: 自定义 HTML 编辑器
+function CodeAreaWithGutter({
+  value,
+  onChange,
+  rows,
+  className = "",
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  rows: number;
+  className?: string;
+}) {
+  const gutterRef = useRef<HTMLPreElement>(null);
+  const lineCount = value ? value.split("\n").length : 1;
+  const lineNumbers = useMemo(
+    () => Array.from({ length: lineCount }, (_, i) => i + 1).join("\n"),
+    [lineCount]
+  );
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const target = e.currentTarget;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const next = value.slice(0, start) + "  " + value.slice(end);
+      onChange(next);
+      requestAnimationFrame(() => {
+        target.selectionStart = target.selectionEnd = start + 2;
+      });
+    }
+  }
+
+  return (
+    <div
+      className={`flex rounded-2xl bg-slate-950 border border-slate-800 overflow-hidden focus-within:border-indigo-500 ${className}`}
+    >
+      <pre
+        ref={gutterRef}
+        aria-hidden="true"
+        className="select-none py-4 px-2.5 text-right font-mono text-[11px] leading-relaxed text-slate-600 bg-slate-900/70 border-r border-slate-800/80 overflow-hidden shrink-0 min-w-[38px]"
+      >
+        {lineNumbers}
+      </pre>
+      <textarea
+        rows={rows}
+        spellCheck={false}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={handleKeyDown}
+        onScroll={(e) => {
+          if (gutterRef.current) {
+            gutterRef.current.scrollTop = e.currentTarget.scrollTop;
+          }
+        }}
+        placeholder="<!DOCTYPE html>..."
+        className="flex-1 p-4 bg-transparent text-emerald-300 font-mono text-xs leading-relaxed outline-none resize-y whitespace-pre overflow-x-auto"
+      />
+    </div>
+  );
+}
+
+// TAB 1: 自定义 HTML 编辑器（支持行号、查找替换、全屏编辑）
 export function CustomHtmlPanel({
   customHtml,
   setCustomHtml,
@@ -31,7 +102,16 @@ export function CustomHtmlPanel({
   notify,
 }: CustomHtmlPanelProps) {
   const [copied, setCopied] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [findText, setFindText] = useState("");
+  const [replaceText, setReplaceText] = useState("");
+  const [fullscreen, setFullscreen] = useState(false);
+
   const lineCount = customHtml ? customHtml.split("\n").length : 0;
+  const matchCount = useMemo(() => {
+    if (!findText) return 0;
+    return customHtml.split(findText).length - 1;
+  }, [customHtml, findText]);
 
   function handleHtmlFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -45,6 +125,17 @@ export function CustomHtmlPanel({
       }
     };
     reader.readAsText(file);
+  }
+
+  function handleApplyStarter(name: string, html: string) {
+    if (
+      customHtml.trim() &&
+      !window.confirm(`载入模板「${name}」将覆盖当前 HTML 代码，确定继续吗？`)
+    ) {
+      return;
+    }
+    setCustomHtml(html);
+    notify("ok", `已载入模板：${name}`);
   }
 
   function handleCopyCode() {
@@ -78,31 +169,27 @@ export function CustomHtmlPanel({
     notify("ok", "已插入访客留资表单代码，右侧可直接预览效果");
   }
 
-  function handleCodeKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const target = e.currentTarget;
-      const start = target.selectionStart;
-      const end = target.selectionEnd;
-      const next =
-        customHtml.slice(0, start) + "  " + customHtml.slice(end);
-      setCustomHtml(next);
-      requestAnimationFrame(() => {
-        target.selectionStart = target.selectionEnd = start + 2;
-      });
+  function handleReplaceAll() {
+    if (!findText) return;
+    const count = customHtml.split(findText).length - 1;
+    if (count === 0) {
+      notify("err", `未找到匹配内容「${findText}」`);
+      return;
     }
+    setCustomHtml(customHtml.split(findText).join(replaceText));
+    notify("ok", `已替换 ${count} 处匹配内容`);
   }
 
   return (
     <div className="space-y-4">
       <div className="p-3.5 rounded-2xl bg-violet-50 border border-violet-200/80 text-xs text-violet-900 leading-relaxed">
         💡 <strong>安全沙盒独立网页模式：</strong>
-        下方代码将在隔离的沙盒环境中全屏渲染，支持内联 CSS 与交互 JavaScript。
-        想收集访客留言：给表单加上{" "}
+        下方代码将在隔离的沙盒环境中全屏渲染，支持内联 CSS、交互 JS 与剪贴板复制。
+        收集访客留言：给表单加上{" "}
         <code className="font-mono bg-white/70 px-1 rounded">data-subsite-lead</code>
-        ，字段命名为 <code className="font-mono">name</code> /{" "}
+        （字段 <code className="font-mono">name</code> /{" "}
         <code className="font-mono">contact</code> /{" "}
-        <code className="font-mono">message</code>，提交内容会自动进入「数据与留言」。
+        <code className="font-mono">message</code>）。
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -111,7 +198,7 @@ export function CustomHtmlPanel({
             <button
               key={st.key}
               type="button"
-              onClick={() => setCustomHtml(st.html)}
+              onClick={() => handleApplyStarter(st.name, st.html)}
               className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 font-medium transition"
             >
               模板：{st.name}
@@ -137,30 +224,50 @@ export function CustomHtmlPanel({
           <button
             type="button"
             onClick={handleInsertLeadForm}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 hover:text-indigo-600 font-semibold text-slate-700 transition"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 hover:text-indigo-600 font-semibold text-slate-700 transition"
           >
             <MessageSquarePlus className="w-3.5 h-3.5 text-indigo-600" />
-            <span>插入留资表单</span>
+            <span>插入表单</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSearchOpen((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-medium transition ${
+              searchOpen
+                ? "bg-indigo-50 border-indigo-300 text-indigo-700"
+                : "bg-white border-slate-200 hover:border-slate-300 text-slate-700"
+            }`}
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>查找替换</span>
           </button>
           <button
             type="button"
             onClick={handleCopyCode}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-slate-300 font-medium text-slate-700 transition"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-slate-300 font-medium text-slate-700 transition"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5 text-emerald-600" />
             ) : (
               <Copy className="w-3.5 h-3.5" />
             )}
-            <span>{copied ? "已复制" : "复制代码"}</span>
+            <span>{copied ? "已复制" : "复制"}</span>
           </button>
           <button
             type="button"
             onClick={handleDownloadHtml}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-slate-300 font-medium text-slate-700 transition"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-slate-300 font-medium text-slate-700 transition"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>导出 .html</span>
+            <span>导出</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setFullscreen(true)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 hover:text-indigo-600 font-medium text-slate-700 transition"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+            <span>全屏</span>
           </button>
         </div>
 
@@ -169,15 +276,82 @@ export function CustomHtmlPanel({
         </span>
       </div>
 
-      <textarea
-        rows={22}
-        spellCheck={false}
-        value={customHtml}
-        onChange={(e) => setCustomHtml(e.target.value)}
-        onKeyDown={handleCodeKeyDown}
-        placeholder="<!DOCTYPE html>..."
-        className="w-full p-4 rounded-2xl bg-slate-950 text-emerald-300 font-mono text-xs leading-relaxed border border-slate-800 outline-none focus:border-indigo-500"
-      />
+      {/* 查找与替换栏 */}
+      {searchOpen && (
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={findText}
+              onChange={(e) => setFindText(e.target.value)}
+              placeholder="查找内容..."
+              className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs outline-none focus:border-indigo-500"
+            />
+            <input
+              type="text"
+              value={replaceText}
+              onChange={(e) => setReplaceText(e.target.value)}
+              placeholder="替换为..."
+              className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-slate-500">
+              {findText ? `匹配到 ${matchCount} 处` : "输入关键字快速查找替换"}
+            </span>
+            <button
+              type="button"
+              disabled={!findText || matchCount === 0}
+              onClick={handleReplaceAll}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-[11px] font-semibold"
+            >
+              <Replace className="w-3 h-3" />
+              <span>全部替换</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <CodeAreaWithGutter value={customHtml} onChange={setCustomHtml} rows={22} />
+
+      {/* 全屏代码编辑弹窗 */}
+      {fullscreen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm p-4 sm:p-6 flex flex-col">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl flex-1 flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3 text-slate-200 text-xs">
+              <div className="flex items-center gap-3">
+                <span className="font-bold text-sm">全屏 HTML 代码编辑器</span>
+                <span className="font-mono text-slate-400">
+                  {lineCount} 行 · {customHtml.length.toLocaleString()} 字符
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleInsertLeadForm}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium"
+                >
+                  + 插入留资表单
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFullscreen(false)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>退出全屏</span>
+                </button>
+              </div>
+            </div>
+            <CodeAreaWithGutter
+              value={customHtml}
+              onChange={setCustomHtml}
+              rows={32}
+              className="flex-1 rounded-none border-0"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

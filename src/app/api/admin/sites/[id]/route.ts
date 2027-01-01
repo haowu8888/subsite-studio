@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminUser } from "@/lib/auth";
 import { badJson, readJson } from "@/lib/http";
 import { REPORT_STATUS } from "@/lib/site-reports";
+import { recordAdminAudit } from "@/lib/admin-audit";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -21,7 +22,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   const suspended = body.suspended;
   const reason = suspended ? String(body.reason || "").trim().slice(0, 200) : "";
 
-  const site = await prisma.site.findUnique({ where: { id }, select: { id: true } });
+  const site = await prisma.site.findUnique({ where: { id }, select: { id: true, name: true, slug: true } });
   if (!site) {
     return NextResponse.json({ error: "站点不存在" }, { status: 404 });
   }
@@ -40,6 +41,17 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         ]
       : []),
   ]);
+
+  await recordAdminAudit({
+    adminId: auth.user.id,
+    adminName: auth.user.name,
+    action: suspended ? "SUSPEND_SITE" : "RESTORE_SITE",
+    targetType: "site",
+    targetId: site.id,
+    detail: suspended
+      ? `下线站点「${site.name}」(${site.slug})${reason ? `，原因：${reason}` : ""}`
+      : `恢复站点「${site.name}」(${site.slug})`,
+  });
 
   return NextResponse.json({ ok: true, suspended, suspendReason: reason });
 }

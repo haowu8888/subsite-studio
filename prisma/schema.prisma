@@ -87,16 +87,85 @@ model Site {
   // 平台下线（管理员处理举报后设置），站主无法自行恢复
   suspended          Boolean         @default(false)
   suspendReason      String          @default("")
+  // 自定义独立域名（可选，如 www.mybrand.com）
+  customDomain       String?         @unique
+  // 收到新留言时的通知设置
+  notifyEmail        Boolean         @default(false)
+  notifyWebhookUrl   String          @default("")
   ownerId            String
   owner              User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   leads              SiteLead[]
   dailyStats         SiteDailyStat[]
   reports            SiteReport[]
+  revisions          SiteRevision[]
+  referrers          SiteReferrerStat[]
+  clicks             SiteClickStat[]
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 
   @@index([ownerId])
   @@index([published, showInExplore])
+}
+
+// 站点历史快照（保存/AI 生成前自动保留，支持一键回滚）
+model SiteRevision {
+  id            String   @id @default(cuid())
+  siteId        String
+  site          Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  label         String   @default("手动保存")
+  name          String
+  description   String   @default("")
+  favicon       String   @default("🚀")
+  mode          String
+  templateKey   String
+  themeConfig   String
+  contentConfig String
+  customHtml    String   @default("")
+  createdAt     DateTime @default(now())
+
+  @@index([siteId, createdAt])
+}
+
+// 子站按天访客来源统计（source 如 直接访问 / 微信 / 小红书 / github.com 等）
+model SiteReferrerStat {
+  id     String @id @default(cuid())
+  siteId String
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  day    String
+  source String
+  views  Int    @default(0)
+
+  @@unique([siteId, day, source])
+  @@index([siteId, day])
+}
+
+// 子站链接 / CTA 按钮点击统计
+model SiteClickStat {
+  id        String   @id @default(cuid())
+  siteId    String
+  site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  label     String
+  url       String
+  clicks    Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([siteId, label, url])
+  @@index([siteId, clicks])
+}
+
+// 管理员关键操作审计日志
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  adminName  String
+  action     String
+  targetType String
+  targetId   String   @default("")
+  detail     String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([adminId, createdAt])
 }
 
 model SiteLead {

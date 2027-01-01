@@ -3,13 +3,21 @@
 import { useEffect, useState } from "react";
 import { normalizeSlug } from "@/lib/domain";
 import { PaletteKey, THEME_PALETTES, ThemeConfig } from "@/lib/templates";
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import {
+  Bell,
+  CheckCircle2,
+  Globe,
+  Loader2,
+  RefreshCw,
+  XCircle,
+} from "lucide-react";
 import { AccessPasswordCard } from "./AccessPasswordCard";
 import type { NotifyFn, SiteUrls } from "./types";
 
 interface ThemePanelProps {
   siteId: string;
   hasPassword: boolean;
+  onHasPasswordChange: (value: boolean) => void;
   theme: ThemeConfig;
   setTheme: (theme: ThemeConfig) => void;
   showInExplore: boolean;
@@ -18,6 +26,14 @@ interface ThemePanelProps {
   setSlug: (value: string) => void;
   description: string;
   setDescription: (value: string) => void;
+  customDomain: string;
+  setCustomDomain: (value: string) => void;
+  rootHostname: string;
+  notifyEmail: boolean;
+  setNotifyEmail: (value: boolean) => void;
+  notifyWebhookUrl: string;
+  setNotifyWebhookUrl: (value: string) => void;
+  mailEnabled: boolean;
   urls: SiteUrls;
   notify: NotifyFn;
 }
@@ -26,11 +42,13 @@ function ToggleRow({
   label,
   hint,
   checked,
+  disabled,
   onChange,
 }: {
   label: string;
   hint?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
@@ -42,9 +60,10 @@ function ToggleRow({
       <button
         type="button"
         role="switch"
+        disabled={disabled}
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 disabled:opacity-40 ${
           checked ? "bg-indigo-600" : "bg-slate-200"
         }`}
       >
@@ -58,10 +77,11 @@ function ToggleRow({
   );
 }
 
-// TAB 3: 主题配色、域名后缀与站点设置
+// TAB 3: 主题配色、域名绑定、留言通知与站点设置
 export function ThemePanel({
   siteId,
   hasPassword,
+  onHasPasswordChange,
   theme,
   setTheme,
   showInExplore,
@@ -70,6 +90,14 @@ export function ThemePanel({
   setSlug,
   description,
   setDescription,
+  customDomain,
+  setCustomDomain,
+  rootHostname,
+  notifyEmail,
+  setNotifyEmail,
+  notifyWebhookUrl,
+  setNotifyWebhookUrl,
+  mailEnabled,
   urls,
   notify,
 }: ThemePanelProps) {
@@ -78,6 +106,11 @@ export function ThemePanel({
     available: boolean;
     reason: string | null;
   }>({ checking: false, available: true, reason: null });
+  const [dnsCheck, setDnsCheck] = useState<{
+    checking: boolean;
+    verified?: boolean;
+    message?: string;
+  }>({ checking: false });
 
   useEffect(() => {
     const clean = normalizeSlug(slug);
@@ -96,7 +129,9 @@ export function ThemePanel({
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/sites/check-slug?slug=${encodeURIComponent(clean)}&excludeId=${encodeURIComponent(siteId)}`,
+          `/api/sites/check-slug?slug=${encodeURIComponent(
+            clean
+          )}&excludeId=${encodeURIComponent(siteId)}`,
           { signal: controller.signal }
         );
         const data = await res.json();
@@ -115,6 +150,33 @@ export function ThemePanel({
       clearTimeout(timer);
     };
   }, [slug, siteId]);
+
+  async function handleCheckDns() {
+    setDnsCheck({ checking: true });
+    try {
+      const res = await fetch(`/api/sites/${siteId}/domain-check`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDnsCheck({
+          checking: false,
+          verified: false,
+          message: data.error || "检测失败",
+        });
+        return;
+      }
+      setDnsCheck({
+        checking: false,
+        verified: Boolean(data.verified),
+        message: data.message,
+      });
+    } catch {
+      setDnsCheck({
+        checking: false,
+        verified: false,
+        message: "网络异常，DNS 检测失败",
+      });
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -190,9 +252,7 @@ export function ThemePanel({
               <button
                 key={val}
                 type="button"
-                onClick={() =>
-                  setTheme({ ...theme, roundedStyle: val })
-                }
+                onClick={() => setTheme({ ...theme, roundedStyle: val })}
                 className={`py-2 rounded-xl border font-medium transition ${
                   theme.roundedStyle === val
                     ? "border-indigo-600 bg-indigo-50 text-indigo-700"
@@ -236,8 +296,7 @@ export function ThemePanel({
             <p className="text-[11px] text-rose-600 mt-1">{slugCheck.reason}</p>
           ) : (
             <p className="text-[11px] text-slate-400 mt-1 font-mono">
-              保存后可通过 {urls.subdomainDisplay} 或{" "}
-              {urls.subpathDisplay} 访问
+              保存后可通过 {urls.subdomainDisplay} 或 {urls.subpathDisplay} 访问
             </p>
           )}
         </div>
@@ -255,9 +314,93 @@ export function ThemePanel({
         </div>
       </div>
 
+      {/* 自定义独立域名绑定 */}
+      <div className="space-y-3 pt-4 border-t border-slate-100">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+            <Globe className="w-4 h-4 text-indigo-600" />
+            <span>自定义独立域名</span>
+          </h3>
+          {customDomain.trim() && (
+            <button
+              type="button"
+              disabled={dnsCheck.checking}
+              onClick={handleCheckDns}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${dnsCheck.checking ? "animate-spin" : ""}`}
+              />
+              <span>检测 DNS 解析</span>
+            </button>
+          )}
+        </div>
+        <input
+          type="text"
+          value={customDomain}
+          onChange={(e) => setCustomDomain(e.target.value.toLowerCase())}
+          placeholder="例如：www.mybrand.com（留空表示不绑定）"
+          className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs focus:border-indigo-500 outline-none"
+        />
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          填写并点击顶部「保存」后，请在你的域名 DNS 服务商添加一条{" "}
+          <code className="font-mono text-slate-600">CNAME</code> 记录指向{" "}
+          <code className="font-mono text-slate-600">
+            {rootHostname || "平台主站域名"}
+          </code>
+          （并在反向代理配置对应 HTTPS 证书）。
+        </p>
+        {dnsCheck.message && (
+          <div
+            className={`p-2.5 rounded-xl text-[11px] font-medium border ${
+              dnsCheck.verified
+                ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                : "bg-amber-50 border-amber-200 text-amber-800"
+            }`}
+          >
+            {dnsCheck.message}
+          </div>
+        )}
+      </div>
+
+      {/* 新留言实时通知 */}
+      <div className="space-y-3 pt-4 border-t border-slate-100 text-xs">
+        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+          <Bell className="w-4 h-4 text-amber-500" />
+          <span>新留言实时提醒</span>
+        </h3>
+        <ToggleRow
+          label="收到新留言时发邮件通知我"
+          hint={
+            mailEnabled
+              ? "将通过平台 SMTP 实时发送到你的账号邮箱"
+              : "当前平台未配置 SMTP 发信，暂不可用邮件通知"
+          }
+          checked={notifyEmail}
+          disabled={!mailEnabled}
+          onChange={setNotifyEmail}
+        />
+        <div>
+          <label className="block text-xs font-medium text-slate-600 mb-1">
+            Webhook 机器人推送（支持飞书 / 企微 / 钉钉 / 自定义）
+          </label>
+          <input
+            type="url"
+            value={notifyWebhookUrl}
+            onChange={(e) => setNotifyWebhookUrl(e.target.value)}
+            placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs focus:border-indigo-500 outline-none"
+          />
+          <p className="text-[11px] text-slate-400 mt-1">
+            填写后点顶部「保存」生效；访客提交留言时将自动 POST 通知消息到此地址。
+          </p>
+        </div>
+      </div>
+
       <AccessPasswordCard
         siteId={siteId}
         initialHasPassword={hasPassword}
+        onChange={onHasPasswordChange}
         notify={notify}
       />
     </div>

@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getRecentStats } from "@/lib/site-stats";
+import { getRecentStats, getSiteAnalyticsExtras } from "@/lib/site-stats";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-/** 最近 30 天每日访问量与留言数 */
+/** 最近 30 天每日访问量、留言数、访客来源排行与热门链接点击 */
 export async function GET(_req: NextRequest, context: RouteContext) {
   const user = await getCurrentUser();
   if (!user) {
@@ -22,6 +22,14 @@ export async function GET(_req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "无权限查看" }, { status: 403 });
   }
 
-  const days = await getRecentStats(id, 30);
-  return NextResponse.json({ totalViews: site.views, days });
+  const [days, extras] = await Promise.all([
+    getRecentStats(id, 30),
+    getSiteAnalyticsExtras(id, 30),
+  ]);
+  return NextResponse.json({
+    totalViews: site.views,
+    days,
+    referrers: extras.referrers,
+    topClicks: extras.topClicks,
+  });
 }

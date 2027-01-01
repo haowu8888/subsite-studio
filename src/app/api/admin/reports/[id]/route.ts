@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminUser } from "@/lib/auth";
 import { badJson, readJson } from "@/lib/http";
 import { getReportForAdmin, REPORT_STATUS } from "@/lib/site-reports";
+import { recordAdminAudit } from "@/lib/admin-audit";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -32,5 +33,13 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   if (!updated.count) {
     return NextResponse.json({ error: "举报记录不存在" }, { status: 404 });
   }
+  await recordAdminAudit({
+    adminId: auth.user.id,
+    adminName: auth.user.name,
+    action: `REPORT_${String(body.action).toUpperCase()}`,
+    targetType: "report",
+    targetId: id,
+    detail: `将举报 ${id} 状态更新为 ${status}`,
+  });
   return NextResponse.json({ report: await getReportForAdmin(id) });
 }

@@ -4,7 +4,11 @@ export type TemplateKey =
   | "saas-landing"
   | "creator-bio"
   | "portfolio-showcase"
-  | "digital-store";
+  | "digital-store"
+  | "event-launch"
+  | "resume-cv"
+  | "pricing-plans"
+  | "resource-hub";
 
 export type PaletteKey =
   | "indigo"
@@ -34,6 +38,9 @@ export interface FeatureItem {
   tag?: string;
   link?: string;
   price?: string;
+  imageUrl?: string;
+  category?: string;
+  featured?: boolean;
 }
 
 export interface StatItem {
@@ -57,6 +64,9 @@ export interface SiteContentConfig {
   secondaryCtaText: string;
   secondaryCtaUrl: string;
   avatarText?: string;
+  avatarImageUrl?: string;
+  heroImageUrl?: string;
+  eventDate?: string;
   sectionTitle: string;
   sectionSubtitle: string;
   navLinks: NavLinkItem[];

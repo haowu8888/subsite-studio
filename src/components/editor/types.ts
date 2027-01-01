@@ -21,6 +21,9 @@ export interface InitialSiteData {
   aiPrompt: string;
   published: boolean;
   showInExplore: boolean;
+  customDomain: string;
+  notifyEmail: boolean;
+  notifyWebhookUrl: string;
   views: number;
   hasPassword: boolean;
   leads: LeadEntry[];

@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Coins,
   Cpu,
+  ReceiptText,
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
@@ -17,8 +18,9 @@ import {
   type SavedAiConfigSummary,
 } from "./AiSettingsClient";
 import { PlatformBillingPanel } from "./PlatformBillingPanel";
+import { PointsLedgerPanel } from "./PointsLedgerPanel";
 
-export type SettingsTabKey = "personal" | "platform" | "billing";
+export type SettingsTabKey = "personal" | "ledger" | "platform" | "billing";
 
 interface SettingsWorkbenchClientProps {
   isAdmin: boolean;
@@ -51,9 +53,13 @@ export function SettingsWorkbenchClient({
   platformEnvFallback,
   initialPointCost,
 }: SettingsWorkbenchClientProps) {
-  const [activeTab, setActiveTab] = useState<SettingsTabKey>(
-    isAdmin ? initialTab : "personal"
-  );
+  const [activeTab, setActiveTab] = useState<SettingsTabKey>(() => {
+    if (initialTab === "ledger" && passEnabled) return "ledger";
+    if (isAdmin && (initialTab === "platform" || initialTab === "billing")) {
+      return initialTab;
+    }
+    return "personal";
+  });
   const [userConfig, setUserConfig] = useState<SavedAiConfigSummary | null>(
     initialUserConfig
   );
@@ -86,6 +92,16 @@ export function SettingsWorkbenchClient({
       icon: Cpu,
       badge: userConfig ? "已配" : undefined,
     },
+    ...(passEnabled
+      ? [
+          {
+            key: "ledger" as const,
+            label: "点数账单",
+            subtitle: "查看 AI 扣点与退回明细",
+            icon: ReceiptText,
+          },
+        ]
+      : []),
     ...(isAdmin
       ? [
           {
@@ -215,6 +231,14 @@ export function SettingsWorkbenchClient({
               returnTo={returnTo}
               passEnabled={passEnabled}
               onConfigChange={setUserConfig}
+            />
+          )}
+
+          {passEnabled && activeTab === "ledger" && (
+            <PointsLedgerPanel
+              key="ledger"
+              passEnabled={passEnabled}
+              passLinks={passLinks}
             />
           )}
 

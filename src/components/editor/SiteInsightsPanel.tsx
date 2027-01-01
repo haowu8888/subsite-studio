@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCheck, Download, Loader2, Trash2 } from "lucide-react";
+import {
+  CheckCheck,
+  Compass,
+  Download,
+  Loader2,
+  MousePointerClick,
+  Trash2,
+} from "lucide-react";
 
 export interface LeadEntry {
   id: string;
@@ -18,6 +25,17 @@ interface DayStat {
   leads: number;
 }
 
+interface ReferrerStat {
+  source: string;
+  views: number;
+}
+
+interface ClickStat {
+  label: string;
+  url: string;
+  clicks: number;
+}
+
 interface SiteInsightsPanelProps {
   siteId: string;
   leads: LeadEntry[];
@@ -32,7 +50,7 @@ function ViewsChart({ days }: { days: DayStat[] }) {
   const width = 300;
   const height = 96;
   const slot = width / days.length;
-  const barW = Math.max(2, slot - 2); // 柱间 2px 间隔
+  const barW = Math.max(2, slot - 2);
   const active = hover !== null ? days[hover] : null;
 
   return (
@@ -55,7 +73,6 @@ function ViewsChart({ days }: { days: DayStat[] }) {
           const r = Math.min(4, barW / 2, h);
           return (
             <g key={d.day} onMouseEnter={() => setHover(i)}>
-              {/* 透明热区比柱子本身大，便于悬停 */}
               <rect x={i * slot} y={0} width={slot} height={height} fill="transparent" />
               {h > 0 && (
                 <path
@@ -96,7 +113,12 @@ export function SiteInsightsPanel({
   setLeads,
   notify,
 }: SiteInsightsPanelProps) {
-  const [stats, setStats] = useState<{ totalViews: number; days: DayStat[] } | null>(null);
+  const [stats, setStats] = useState<{
+    totalViews: number;
+    days: DayStat[];
+    referrers?: ReferrerStat[];
+    topClicks?: ClickStat[];
+  } | null>(null);
   const [statsError, setStatsError] = useState(false);
   const [copiedId, setCopiedId] = useState("");
 
@@ -111,6 +133,9 @@ export function SiteInsightsPanel({
   const views30 = stats?.days.reduce((s, d) => s + d.views, 0) ?? 0;
   const leads30 = stats?.days.reduce((s, d) => s + d.leads, 0) ?? 0;
   const today = stats?.days[stats.days.length - 1];
+  const referrers = stats?.referrers ?? [];
+  const topClicks = stats?.topClicks ?? [];
+  const maxRef = Math.max(1, ...referrers.map((r) => r.views));
 
   async function setRead(leadId: string, read: boolean) {
     setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, read } : l)));
@@ -183,6 +208,67 @@ export function SiteInsightsPanel({
             </div>
           )}
         </div>
+
+        {/* 访客来源 TOP 排行 */}
+        {referrers.length > 0 && (
+          <div className="p-3.5 rounded-xl border border-slate-200/80 space-y-2">
+            <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <Compass className="w-3.5 h-3.5 text-indigo-600" />
+              <span>近 30 天访客来源 TOP</span>
+            </div>
+            <div className="space-y-1.5">
+              {referrers.map((ref) => (
+                <div key={ref.source} className="space-y-0.5 text-[11px]">
+                  <div className="flex justify-between text-slate-600">
+                    <span className="truncate font-medium">{ref.source}</span>
+                    <span className="font-mono text-slate-500 tabular-nums">
+                      {ref.views}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-indigo-500"
+                      style={{
+                        width: `${Math.max(8, Math.round((ref.views / maxRef) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 热门链接点击排行 */}
+        {topClicks.length > 0 && (
+          <div className="p-3.5 rounded-xl border border-slate-200/80 space-y-2">
+            <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <MousePointerClick className="w-3.5 h-3.5 text-emerald-600" />
+              <span>热门按钮 / 外链点击</span>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {topClicks.map((c, idx) => (
+                <div
+                  key={`${c.label}-${idx}`}
+                  className="py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-slate-700 truncate">
+                      {c.label}
+                    </div>
+                    <div className="text-[10px] text-slate-400 font-mono truncate">
+                      {c.url}
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono font-semibold shrink-0 tabular-nums">
+                    {c.clicks} 次
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <p className="text-[11px] text-slate-400">
           同一访客 30 分钟内重复打开只计一次，站主本人和爬虫的访问不计入。
         </p>

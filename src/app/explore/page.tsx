@@ -28,20 +28,30 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 interface PageProps {
-  searchParams: Promise<{ q?: string; mode?: string; template?: string; sort?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    mode?: string;
+    template?: string;
+    sort?: string;
+    page?: string;
+  }>;
 }
+
+const EXPLORE_PAGE_SIZE = 12;
 
 function buildExploreHref(params: {
   q?: string;
   mode?: string;
   template?: string;
   sort?: string;
+  page?: number;
 }) {
   const sp = new URLSearchParams();
   if (params.q) sp.set("q", params.q);
   if (params.mode && params.mode !== "ALL") sp.set("mode", params.mode);
   if (params.template && params.template !== "ALL") sp.set("template", params.template);
   if (params.sort && params.sort !== "popular") sp.set("sort", params.sort);
+  if (params.page && params.page > 1) sp.set("page", String(params.page));
   const qs = sp.toString();
   return qs ? `/explore?${qs}` : "/explore";
 }
@@ -54,37 +64,43 @@ export default async function ExplorePage({ searchParams }: PageProps) {
   const templateFilter =
     sp.template && isValidTemplateKey(sp.template) ? sp.template : "ALL";
   const sort = sp.sort === "latest" ? "latest" : "popular";
+  const page = Math.max(1, Number.parseInt(sp.page || "1", 10) || 1);
 
   const hasActiveFilter =
     Boolean(q) || modeFilter !== "ALL" || templateFilter !== "ALL" || sort !== "popular";
 
-  const [user, hdrs, sites] = await Promise.all([
+  const whereClause = {
+    published: true,
+    suspended: false,
+    accessPasswordHash: "",
+    showInExplore: true,
+    ...(modeFilter !== "ALL" ? { mode: modeFilter } : {}),
+    ...(templateFilter !== "ALL"
+      ? { mode: "TEMPLATE", templateKey: templateFilter }
+      : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q } },
+            { slug: { contains: q.toLowerCase() } },
+            { description: { contains: q } },
+          ],
+        }
+      : {}),
+  };
+
+  const [user, hdrs, totalCount, sites] = await Promise.all([
     getCurrentUser(),
     headers(),
+    prisma.site.count({ where: whereClause }),
     prisma.site.findMany({
-      where: {
-        published: true,
-        suspended: false,
-        accessPasswordHash: "",
-        showInExplore: true,
-        ...(modeFilter !== "ALL" ? { mode: modeFilter } : {}),
-        ...(templateFilter !== "ALL"
-          ? { mode: "TEMPLATE", templateKey: templateFilter }
-          : {}),
-        ...(q
-          ? {
-              OR: [
-                { name: { contains: q } },
-                { slug: { contains: q.toLowerCase() } },
-                { description: { contains: q } },
-              ],
-            }
-          : {}),
-      },
+      where: whereClause,
       orderBy:
         sort === "latest"
           ? [{ updatedAt: "desc" }]
           : [{ views: "desc" }, { updatedAt: "desc" }],
+      skip: (page - 1) * EXPLORE_PAGE_SIZE,
+      take: EXPLORE_PAGE_SIZE,
       select: {
         id: true,
         slug: true,
@@ -101,6 +117,7 @@ export default async function ExplorePage({ searchParams }: PageProps) {
       },
     }),
   ]);
+  const totalPages = Math.max(1, Math.ceil(totalCount / EXPLORE_PAGE_SIZE));
   const currentHost = hdrs.get("host") || "localhost:3000";
   const origin = getPlatformBaseUrl(currentHost);
   const pass = await getPassUiState(user);
@@ -115,7 +132,7 @@ export default async function ExplorePage({ searchParams }: PageProps) {
             "@type": "CollectionPage",
             name: "灵站工坊公开子网站广场",
             url: `${origin}/explore`,
-            numberOfItems: sites.length,
+            numberOfItems: totalCount,
           }),
         }}
       />
@@ -298,7 +315,8 @@ export default async function ExplorePage({ searchParams }: PageProps) {
         {/* 结果数量提示 */}
         <div className="flex items-center justify-between text-xs text-slate-500 mb-4 px-1">
           <span>
-            共展示 <strong className="text-slate-800">{sites.length}</strong> 个公开子网站
+            共找到 <strong className="text-slate-800">{totalCount}</strong> 个公开子网站
+            {totalPages > 1 && ` · 第 ${page} / ${totalPages} 页`}
           </span>
           {q && (
             <span>
@@ -323,16 +341,62 @@ export default async function ExplorePage({ searchParams }: PageProps) {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {sites.map((site) => (
-              <PublicSiteCard
-                key={site.id}
-                site={site}
-                currentHost={currentHost}
-                showSubdomain={true}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {sites.map((site) => (
+                <PublicSiteCard
+                  key={site.id}
+                  site={site}
+                  currentHost={currentHost}
+                  showSubdomain={true}
+                />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="mt-10 flex items-center justify-center gap-3 text-sm">
+                {page > 1 ? (
+                  <Link
+                    href={buildExploreHref({
+                      q,
+                      mode: modeFilter,
+                      template: templateFilter,
+                      sort,
+                      page: page - 1,
+                    })}
+                    className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 font-semibold transition"
+                  >
+                    ← 上一页
+                  </Link>
+                ) : (
+                  <span className="px-4 py-2 rounded-xl bg-slate-100 text-slate-400 font-semibold">
+                    ← 上一页
+                  </span>
+                )}
+                <span className="text-xs font-semibold text-slate-500 px-2">
+                  第 {page} / {totalPages} 页
+                </span>
+                {page < totalPages ? (
+                  <Link
+                    href={buildExploreHref({
+                      q,
+                      mode: modeFilter,
+                      template: templateFilter,
+                      sort,
+                      page: page + 1,
+                    })}
+                    className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 font-semibold transition"
+                  >
+                    下一页 →
+                  </Link>
+                ) : (
+                  <span className="px-4 py-2 rounded-xl bg-slate-100 text-slate-400 font-semibold">
+                    下一页 →
+                  </span>
+                )}
+              </div>
+            )}
+          </>
         )}
       </main>
 

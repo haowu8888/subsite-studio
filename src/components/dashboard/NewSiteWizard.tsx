@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getSiteUrls, normalizeSlug } from "@/lib/domain";
+import { requestAiGenerateStream } from "@/lib/ai-stream-client";
 import { AiGeneratingOverlay } from "@/components/AiGeneratingOverlay";
 import type { PassUiState } from "@/lib/pass/ui";
 import { usePassBalance } from "@/components/pass/usePassBalance";
@@ -91,6 +92,8 @@ export function NewSiteWizard({
   const [submitting, setSubmitting] = useState(false);
   const [submitStage, setSubmitStage] = useState("");
   const [finalizingStage, setFinalizingStage] = useState("");
+  const [streamChars, setStreamChars] = useState(0);
+  const [streamPreview, setStreamPreview] = useState("");
   const [error, setError] = useState("");
   const aiAbortRef = useRef<AbortController | null>(null);
 
@@ -100,6 +103,8 @@ export function NewSiteWizard({
     setSubmitting(false);
     setSubmitStage("");
     setFinalizingStage("");
+    setStreamChars(0);
+    setStreamPreview("");
   }
 
   useEffect(() => {
@@ -186,41 +191,43 @@ export function NewSiteWizard({
           return;
         }
         setSubmitStage(`正在请求大模型 (${aiSummary?.model}) 生成站点...`);
+        setStreamChars(0);
+        setStreamPreview("");
         const aiController = new AbortController();
         aiAbortRef.current = aiController;
         const aiTimeout = setTimeout(
           () => aiController.abort(new DOMException("Timeout", "TimeoutError")),
-          65000
+          125000
         );
-        let aiRes: Response;
+        let outcome;
         try {
-          aiRes = await fetch("/api/ai/generate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
+          outcome = await requestAiGenerateStream(
+            {
               prompt: aiPrompt,
               siteName: name.trim() || undefined,
               outputMode: aiOutputMode,
-            }),
-            signal: aiController.signal,
-          });
+              editMode: "CREATE",
+            },
+            {
+              signal: aiController.signal,
+              onProgress: (chars, preview) => {
+                setStreamChars(chars);
+                setStreamPreview(preview);
+              },
+              onBalance: (b) => setBalance(b),
+            }
+          );
         } finally {
           clearTimeout(aiTimeout);
           aiAbortRef.current = null;
         }
-        const aiData = await aiRes.json();
-        if (typeof aiData.balance === "number") {
-          setBalance(aiData.balance);
-        } else if (typeof aiData.billing?.balance === "number") {
-          setBalance(aiData.billing.balance);
-        }
-        if (!aiRes.ok) {
-          setError(aiData.error || "AI 生成失败");
+        if (!outcome.ok || !outcome.result) {
+          setError(outcome.error || "AI 生成失败");
           setSubmitting(false);
           setSubmitStage("");
           return;
         }
-        const r = aiData.result;
+        const r = outcome.result;
         createPayload = {
           name: name.trim() || r.name,
           slug: cleanSlug,
@@ -304,6 +311,8 @@ export function NewSiteWizard({
         outputMode={aiOutputMode}
         prompt={aiPrompt}
         finalizingText={finalizingStage}
+        streamChars={streamChars}
+        streamPreview={streamPreview}
         onCancel={handleCancelAi}
       />
       <Link
@@ -395,7 +404,7 @@ export function NewSiteWizard({
                   精选模板配置
                 </div>
                 <div className="text-xs text-slate-500 mt-0.5">
-                  4 套高颜值行业模板，表单改字即成
+                  {TEMPLATE_LIST.length} 套高颜值行业模板，表单改字即成
                 </div>
               </button>
 
